@@ -1,6 +1,7 @@
 // GenRank.com API v2 -> data/rankings.json. 키는 환경 변수로만 받는다.
 import { readFile, writeFile } from 'node:fs/promises';
 import { CATS } from '../src/core.js';
+import { countAnswers, summarize } from './count-answers.mjs';
 const KEY = process.env.GENRANK_API_KEY;
 if (!KEY) { console.error('GENRANK_API_KEY 환경 변수가 없어요.'); process.exit(1); }
 const BASE = process.env.GENRANK_BASE_URL || 'https://www.genrank.com/api/v2';
@@ -33,3 +34,17 @@ const week = [...weeks][0]; const old = JSON.parse(await readFile('data/rankings
 if (week < old.week) throw new Error(`받은 주(${week})가 저장된 주(${old.week})보다 오래됐어요.`);
 if (week === old.week && JSON.stringify(categories) === JSON.stringify(old.categories)) console.log(`변경 없음: ${week}`);
 else { await writeFile('data/rankings.json', JSON.stringify({ week, methodology, fetchedAt: new Date().toISOString(), categories }, null, 1)); console.log(`저장: ${week}`); }
+
+// 답변 원문을 받아 숫자만 센다. 실패해도 순위는 그대로 쓰고, 화면에는 지난 집계의 측정 주가 표시된다.
+try {
+  const prev = JSON.parse(await readFile('data/answers.json', 'utf8')); const cats = [];
+  for (const c of prev.categories) {
+    await sleep(6500); // 분당 10회 제한
+    const r = await get(`/questions/${encodeURIComponent(c.slug)}/results?language=ko`); const d = r.responses ? r : r.data || {};
+    if (d.week_start !== week) throw new Error(`${c.slug}: 측정 주가 순위와 달라요 (${d.week_start}).`);
+    const count = countAnswers((d.responses || []).map((x) => x.response_text));
+    if (!count.n) throw new Error(`${c.slug}: 답변이 비어 있어요.`);
+    cats.push({ id: c.id, question: d.question?.text || c.question, slug: c.slug, ...count });
+  }
+  await writeFile('data/answers.json', JSON.stringify(summarize(week, cats), null, 1)); console.log(`답변 집계 저장: ${week}`);
+} catch (e) { console.warn(`답변 집계는 지난 값을 유지해요. ${e.message}`); }

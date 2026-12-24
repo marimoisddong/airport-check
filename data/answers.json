@@ -1,0 +1,81 @@
+{
+ "week": "2026-12-20",
+ "words": [
+  "기내",
+  "비행기",
+  "수하물",
+  "액체류",
+  "지퍼백",
+  "보안검색",
+  "보안 검색"
+ ],
+ "n": 48,
+ "size": 14,
+ "carry": 0,
+ "categories": [
+  {
+   "id": "fragrance",
+   "question": "여름에 뿌리기 좋은 시원한 향수 추천해 줘",
+   "slug": "beauty-fragrance-best-seasonal-fragrance",
+   "n": 6,
+   "size": 1,
+   "carry": 0
+  },
+  {
+   "id": "haircare",
+   "question": "손상모에 좋은 헤어케어 제품은?",
+   "slug": "hair-care-products-damaged-hair-ko",
+   "n": 6,
+   "size": 2,
+   "carry": 0
+  },
+  {
+   "id": "lip",
+   "question": "지속력 좋은 립틴트 추천해 줘",
+   "slug": "beauty-lip-best-general",
+   "n": 6,
+   "size": 1,
+   "carry": 0
+  },
+  {
+   "id": "masks",
+   "question": "피부 진정에 좋은 마스크팩 추천해 줘",
+   "slug": "beauty-masks-best-general-2",
+   "n": 6,
+   "size": 0,
+   "carry": 0
+  },
+  {
+   "id": "moisturizer",
+   "question": "건성 피부에 좋은 수분크림 추천해 줘",
+   "slug": "beauty-moisturizer-best-general",
+   "n": 6,
+   "size": 2,
+   "carry": 0
+  },
+  {
+   "id": "serum",
+   "question": "3만원 이하 가성비 수분 세럼 추천해 줘",
+   "slug": "beauty-serum-transactional-general",
+   "n": 6,
+   "size": 4,
+   "carry": 0
+  },
+  {
+   "id": "skincare",
+   "question": "가성비 좋은 스킨케어 제품은?",
+   "slug": "skincare-products-deliver-results-budget-ko",
+   "n": 6,
+   "size": 3,
+   "carry": 0
+  },
+  {
+   "id": "suncare",
+   "question": "가장 좋은 선크림은?",
+   "slug": "sunscreens-ko",
+   "n": 6,
+   "size": 1,
+   "carry": 0
+  }
+ ]
+}

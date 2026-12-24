@@ -146,3 +146,109 @@ export function checklistText(items, trip, week, url) {
   out.push('', `제품 순위: GenRank.com, 측정 주 ${week} 주차`, url);
   return out.join('\n');
 }
+
+// ---- 순위 전체 판정: 용량이 확인된 제품을 세 갈래로 나눈다 ----
+export function typeStats(data) {
+  const seen = new Set(); const m = {};
+  for (const c of data.categories) for (const x of c.items) {
+    if (!x.sizes?.length || !x.type || x.solid || seen.has(x.id)) continue;
+    seen.add(x.id);
+    const over = x.sizes.filter((s) => s.ml > LIMIT.container).length;
+    const t = (m[x.type] ||= { type: x.type, n: 0, pass: 0, mixed: 0, held: 0 });
+    t.n += 1; t[over === 0 ? 'pass' : over === x.sizes.length ? 'held' : 'mixed'] += 1;
+  }
+  const rows = Object.values(m).sort((a, b) => a.pass / a.n - b.pass / b.n || b.n - a.n);
+  const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+  return { rows, n: sum('n'), pass: sum('pass'), mixed: sum('mixed'), held: sum('held') };
+}
+
+// 조건을 빠짐없이 넣어 AI에게 다시 묻는 질문
+export function askText(it, left) {
+  const what = it ? TYPE_LABEL[it.type] : '화장품';
+  return `한국에서 출발하는 국제선을 타요. 기내에 들고 탈 제품을 추천해 주세요. 종류: ${it?.type === 'etc' ? it.name : what}. 조건: 용기 하나가 ${LIMIT.container}ml 이하${left > 0 && left < LIMIT.bag ? `, 1L 지퍼백에 남은 자리 ${left}ml 안` : ''}. 제품마다 용기 용량(ml)과 확인한 출처를 같이 적고, 용량을 모르면 모른다고 해 주세요.`;
+}
+
+// ---- 출국일 ----
+const day = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); if (!m) return null; const d = new Date(+m[1], m[2] - 1, +m[3]); return d.getMonth() === m[2] - 1 && d.getDate() === +m[3] ? d : null; };
+export function dday(date, now = new Date()) { const d = day(date); return d ? Math.round((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5) : null; }
+export function makeIcs(date, text, url, now = new Date()) {
+  const d = day(date); const eve = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+  const p = (n) => String(n).padStart(2, '0'); const ymd = `${eve.getFullYear()}${p(eve.getMonth() + 1)}${p(eve.getDate())}`;
+  const e = (s) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const fold = (l) => { const out = ['']; let size = 0; for (const ch of l) { const b = new TextEncoder().encode(ch).length; if (size + b > 72) { out.push(''); size = 0; } out[out.length - 1] += ch; size += b; } return out.join('\r\n '); };
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//airport-check//KO', 'BEGIN:VEVENT', `UID:${ymd}-${now.getTime()}@airport-check`, `DTSTAMP:${now.toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${ymd}T210000`, `DTEND:${ymd}T213000`, `SUMMARY:${e('내일 출국! 파우치 마지막 확인')}`, `DESCRIPTION:${e(text)}`, `URL:${url}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', `DESCRIPTION:${e('파우치 마지막 확인')}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+}
+
+// ---- 저장해 둔 파우치와 이번 주 순위 비교 ----
+export function snapshot(items, data) {
+  const out = {};
+  for (const it of items) if (it.id) { const h = findItem(data, it.id, it.cat); if (h) out[it.id] = { n: it.name, r: h.item.rank, c: h.cat.id }; }
+  return out;
+}
+export function rankNews(saved, data) {
+  if (!saved?.snap || !saved.week || saved.week === data.week) return [];
+  return Object.entries(saved.snap).map(([id, s]) => { const x = data.categories.find((c) => c.id === s.c)?.items.find((i) => i.id === id); return { name: s.n, from: s.r, to: x ? x.rank : null }; });
+}
+// 순위에서 빠진 제품도 저장한 파우치에서는 사라지지 않게 직접 입력 항목으로 바꾼다
+export function keepLost(saved, data) {
+  return String(saved?.items || '').split(',').map((p) => { const [id, ...rest] = p.split('~'); const s = saved.snap?.[id]; return s && !findItem(data, id) ? `x~${clean(s.n)}~${rest.join('~')}` : p; }).join(',');
+}
+
+// ---- 이름만 듣고 사면 걸릴 수 있는 순위 제품: 100ml 넘는 용량이 확인된 것 ----
+export function riskList(data) {
+  const seen = new Set(); const out = [];
+  for (const c of data.categories) for (const x of c.items) {
+    if (!x.type || x.solid || seen.has(x.id)) continue;
+    const big = (x.sizes || []).filter((s) => s.ml > LIMIT.container).sort((a, b) => a.ml - b.ml);
+    if (!big.length) continue;
+    seen.add(x.id);
+    const safe = x.sizes.filter((s) => s.ml <= LIMIT.container).sort((a, b) => b.ml - a.ml)[0] || null;
+    out.push({ item: x, cat: c.id, big, safe });
+  }
+  return out.sort((a, b) => !!a.safe - !!b.safe || a.item.rank - b.item.rank);
+}
+export const RANK_CUT = 50;
+export function move(x) { // 지난주와 비교
+  if (x.prev == null || x.prev > RANK_CUT) return { code: 'new', text: '이번 주 50위 안에 새로 들어옴' };
+  if (x.prev === x.rank) return { code: 'same', text: '지난주와 같음' };
+  return x.prev > x.rank ? { code: 'up', text: `지난주보다 ${x.prev - x.rank}계단 오름` } : { code: 'down', text: `지난주보다 ${x.rank - x.prev}계단 내림` };
+}
+
+// ---- 순위 전체 교차: 제품 중 액체류 규정 대상이 몇 개인가 (브랜드 이름만 있는 항목과 스틱·고체 제외) ----
+export function scope(data) {
+  const m = new Map();
+  for (const c of data.categories) for (const x of c.items) if (x.type) m.set(x.id, !x.solid);
+  return { n: m.size, liquid: [...m.values()].filter(Boolean).length };
+}
+
+// ---- 1L에 맞춰 자동 정리: 가장 많은 개수를 남기고, 같으면 지퍼백을 더 꽉 채우는 조합 ----
+export function bestFit(volumes, cap = LIMIT.bag) {
+  const unit = 10, C = cap * unit; // 0.1ml까지 계산
+  let best = new Map([[0, []]]); // 합계 -> 남길 번호
+  volumes.forEach((v, i) => {
+    const next = new Map(best);
+    for (const [sum, keep] of best) { const s = sum + Math.round(v * unit); if (s <= C && (!next.has(s) || next.get(s).length < keep.length + 1)) next.set(s, [...keep, i]); }
+    best = next;
+  });
+  return [...best].sort((a, b) => b[1].length - a[1].length || b[0] - a[0])[0][1];
+}
+
+// ---- 바로 확인: "독도 토너", "토너 200ml", "20000mAh" 같은 한 줄 입력을 판정한다 ----
+export function quickCheck(text, data) {
+  const t = String(text || '').trim().slice(0, 60);
+  if (!t) return null;
+  const bat = /(\d+(?:\.\d+)?)\s*(mah|wh)/i.exec(t.replace(/,/g, ''));
+  if (bat) { const wh = /mah/i.test(bat[2]) ? mahToWh(+bat[1]) : +bat[1]; return wh > 0 && wh <= 2000 ? { kind: 'battery', wh } : { kind: 'none', text: t }; }
+  const m = /(\d+(?:\.\d+)?)\s*(?:ml|㎖|미리|밀리)/i.exec(t);
+  const ml = m ? +m[1] : null;
+  const words = (m ? t.replace(m[0], ' ') : t).toLowerCase().split(/\s+/).filter(Boolean);
+  const seen = new Set(); const hits = [];
+  if (words.length) for (const c of data.categories) for (const x of c.items) {
+    if (!x.type || seen.has(x.id) || (ml && x.solid)) continue;
+    const n = x.name.toLowerCase().replace(/\s/g, '');
+    if (words.every((w) => n.includes(w))) { seen.add(x.id); hits.push({ item: x, cat: c.id }); }
+  }
+  hits.sort((a, b) => !!b.item.sizes - !!a.item.sizes || a.item.rank - b.item.rank);
+  if (!hits.length && !(ml > 0 && ml <= 5000)) return { kind: 'none', text: t };
+  return { kind: 'liquid', ml: ml > 0 && ml <= 5000 ? ml : null, name: words.join(' '), hits: hits.slice(0, 3), more: Math.max(0, hits.length - 3) };
+}
