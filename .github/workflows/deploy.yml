@@ -26,7 +26,7 @@ jobs:
         run: |
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add data/rankings.json
+          git add data/rankings.json data/answers.json
           git diff --cached --quiet || { git commit -m "GenRank 주간 순위 갱신"; git push; }
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
