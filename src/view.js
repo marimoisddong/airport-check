@@ -52,7 +52,7 @@ export function bagSvg(rows) {
 }
 
 // ---- 첫 화면 바로 확인 ----
-export function quickView(r, trip) {
+export function quickView(r, trip, week) {
   if (!r) return '';
   const free = trip === 'dom';
   if (r.kind === 'none') return `<p class="qa"><b>‘${esc(r.text)}’는 이번 주 순위에 없어요.</b> 용량을 같이 적으면 바로 판정해요. 예: 토너 120ml</p>`;
@@ -61,7 +61,7 @@ export function quickView(r, trip) {
   const head = r.ml ? `<p class="qa"><b class="${ok(r.ml) ? 'safe' : 'held'}">${r.ml}ml 용기는 ${free ? '국내선에서 괜찮아요.' : ok(r.ml) ? '들고 탈 수 있어요.' : '걸려요.'}</b> ${free ? '용량 제한이 없어요.' : ok(r.ml) ? '1L 지퍼백에 담아 주세요.' : '조금만 남아 있어도 안 돼요.'}</p>${r.hits.length ? '' : btn('qadd', '파우치에 담기', `data-name="${esc(r.name || '내 제품')}" data-ml="${r.ml}"`)}` : '';
   const rows = r.hits.map(({ item: x, cat }) => { const s = x.sizes || [];
     const sum = s.length && !free ? (s.every((v) => !ok(v.ml)) ? '<small class="held">확인된 용량이 모두 걸려요.</small>' : s.every((v) => ok(v.ml)) ? '<small class="safe">확인된 용량은 모두 괜찮아요.</small>' : '<small>용량에 따라 달라요. 작은 걸로 챙기세요.</small>') : '';
-    return `<li><b>${esc(x.name)}</b>${sum}${s.length ? s.map((v) => `<button type="button" class="chip ${ok(v.ml) ? 'go' : 'big'}" data-act="add" data-cat="${cat}" data-id="${x.id}" data-ml="${v.ml}" aria-label="${esc(x.name)} ${v.ml}ml ${ok(v.ml) ? '통과' : '걸림'}, 담기">${v.ml}ml ${ok(v.ml) ? '통과' : '걸림'}</button>`).join('') : r.ml ? `<button type="button" class="chip ${ok(r.ml) ? 'go' : 'big'}" data-act="add" data-cat="${cat}" data-id="${x.id}" data-ml="${r.ml}" aria-label="${esc(x.name)} ${r.ml}ml 담기">${r.ml}ml ${ok(r.ml) ? '통과' : '걸림'}</button>` : '<small>용량을 확인하지 못했어요. 라벨의 ml를 같이 적어 주세요.</small>'}</li>`; }).join('');
+    return `<li><b>${ext(itemUrl(x), esc(x.name))}</b><small>${catById(cat).label} ${x.rank}위 · 측정 주: ${week} 주차 · GenRank.com</small>${sum}${s.length ? s.map((v) => `<button type="button" class="chip ${ok(v.ml) ? 'go' : 'big'}" data-act="add" data-cat="${cat}" data-id="${x.id}" data-ml="${v.ml}" aria-label="${esc(x.name)} ${v.ml}ml ${ok(v.ml) ? '통과' : '걸림'}, 담기">${v.ml}ml ${ok(v.ml) ? '통과' : '걸림'}</button>`).join('') : r.ml ? `<button type="button" class="chip ${ok(r.ml) ? 'go' : 'big'}" data-act="add" data-cat="${cat}" data-id="${x.id}" data-ml="${r.ml}" aria-label="${esc(x.name)} ${r.ml}ml 담기">${r.ml}ml ${ok(r.ml) ? '통과' : '걸림'}</button>` : '<small>용량을 확인하지 못했어요. 라벨의 ml를 같이 적어 주세요.</small>'}</li>`; }).join('');
   return `${head}${rows ? `<ul class="qhits">${rows}</ul>` : ''}${r.more ? `<p class="hint">비슷한 제품이 ${r.more}개 더 있어요. 이름을 더 적으면 좁혀져요.</p>` : ''}`;
 }
 
@@ -74,7 +74,7 @@ export function factView(data) {
   return `<p class="k">AI의 화장품 추천 답변 ${a.n}개 중</p><p class="zero"><b>${a.carry}</b><span>기내 반입을 말한<br>답변의 수</span></p>
 <div class="cells" role="img" aria-label="답변 ${a.n}개 중 용량을 적은 답변 ${a.size}개, 용량도 없는 답변 ${a.n - a.size}개">${Array.from({ length: a.n }, (_, i) => cell(i < a.size)).join('')}</div>
 <p class="legend">그런데 추천 제품 ${scope(data).n}개 중 <b>${scope(data).liquid}개가 100ml 규정 대상</b>이고, ${factZero(data)}</p>
-<details><summary>어떻게 셌나요?</summary><p>측정 주 ${a.week} 주차에 GenRank.com이 모은 답변을 직접 셌어요. GenRank 공식 지표는 아니에요.</p><p>${a.n}개 중 ${a.n - a.size}개는 용량(ml)도 안 적었어요. 위에서 밝은 칸이 용량을 적은 답변이에요.</p><p>질문: ${a.categories.map((c) => `“${esc(c.question)}”`).join(', ')}</p><p>여행용으로 물은 질문이 아니라서 AI의 잘못이라는 뜻은 아니에요. 추천만 보고 짐을 싸면 이 정보를 놓치기 쉽다는 뜻이에요. 링크 주소를 뺀 글에서 ${a.words.map((w) => `‘${w}’`).join(', ')} 중 하나가 있는지와 ml 표기가 있는지를 봤어요.</p><p>${ext('https://www.genrank.com', 'Source: GenRank.com')}</p></details>`;
+<p class="legend sm">GenRank API의 답변 원문과 순위로 매주 다시 계산해요. 측정 주: ${a.week} 주차 · ${ext('https://www.genrank.com', 'GenRank.com')}</p><details><summary>어떻게 셌나요?</summary><p>측정 주 ${a.week} 주차에 GenRank.com이 모은 답변을 직접 셌어요. GenRank 공식 지표는 아니에요.</p><p>${a.n}개 중 ${a.n - a.size}개는 용량(ml)도 안 적었어요. 위에서 밝은 칸이 용량을 적은 답변이에요.</p><p>질문: ${a.categories.map((c) => `“${esc(c.question)}”`).join(', ')}</p><p>여행용으로 물은 질문이 아니라서 AI의 잘못이라는 뜻은 아니에요. 추천만 보고 짐을 싸면 이 정보를 놓치기 쉽다는 뜻이에요. 링크 주소를 뺀 글에서 ${a.words.map((w) => `‘${w}’`).join(', ')} 중 하나가 있는지와 ml 표기가 있는지를 봤어요.</p><p>${ext('https://www.genrank.com', 'Source: GenRank.com')}</p></details>`;
 }
 
 // ---- 검색대 벨트 ----
@@ -138,8 +138,8 @@ function fixCard(r, i, st, data) {
   if (code === 'bat-many') return `<li class="fix bad"><h3>${icon('battery')}${esc(label(it))}</h3><p><b>개수 초과.</b> 보조배터리는 1인당 2개까지예요. 위탁 수하물에도 넣을 수 없어요.</p><div class="act">${btn('del', '빼기', d)}</div></li>`;
   if (code !== 'over') return '';
   const alts = it.id ? alternatives(it, data, st.items.map((x) => x.id)) : [];
-  const catItem = it.id && data.categories.find((c) => c.id === it.cat);
-  return `<li class="fix bad"><h3>${icon('stop')}${esc(it.name)} <em>${it.ml}ml</em></h3><p><b>기내 반입 불가.</b> 용기가 100ml를 넘어요. 조금만 남아 있어도 걸려요.</p>${it.id && data.answers?.carry === 0 ? `<p class="miss"><b>AI 답변에 없던 한 줄</b>“${it.ml}ml라서 국제선 기내에는 못 들고 타요.”</p>` : ''}
+  const catItem = it.id && data.categories.find((c) => c.id === it.cat)?.items.find((x) => x.id === it.id);
+  return `<li class="fix bad"><h3>${icon('stop')}${catItem ? ext(itemUrl(catItem), esc(it.name)) : esc(it.name)} <em>${it.ml}ml</em></h3><p><b>기내 반입 불가.</b> 용기가 100ml를 넘어요. 조금만 남아 있어도 걸려요.</p>${it.id && data.answers?.carry === 0 ? `<p class="miss"><b>AI 답변에 없던 한 줄</b>“${it.ml}ml라서 국제선 기내에는 못 들고 타요.”</p>` : ''}
 <div class="act">${btn('check', `${icon('case')}위탁 수하물로`, d)}${btn('pour', `${icon('drop')}100ml 용기에 덜기`, `${d} data-ml="100"`)}</div>
 ${alts.length ? `<h4>같은 종류로 바꾸기</h4>${alts.map((a) => `<div class="alt"><div><span class="why">${a.why}</span><b>${a.item.rank}위 ${esc(a.item.name)}</b><small>${a.size.ml}ml · 용량 출처 ${ext(a.size.url, esc(a.size.src))}<br>측정 주: ${data.week} 주차 · ${ext(itemUrl(a.item), 'GenRank')}</small></div>${btn('swap', `${icon('swap')}바꾸기`, `${d} data-id="${a.item.id}" data-ml="${a.size.ml}"`)}</div>`).join('')}` : catItem ? `<p class="hint">순위 안에 용량이 확인된 100ml 이하 ${TYPE_LABEL[it.type]}가 없어요. 덜어 가거나 부치는 방법을 추천해요.</p>` : ''}<div class="act">${btn('ask', `${icon('ask')}AI에게 다시 물을 질문 복사`, d)}</div></li>`;
 }
@@ -171,19 +171,20 @@ export function listView(st, data) {
 export const errorView = (msg) => `<div class="empty err" role="alert"><h3>순위를 불러오지 못했어요</h3><p>${esc(msg)} 담아 둔 제품은 그대로 있어요.</p>${btn('retry', `${icon('retry')}다시 시도`)}</div>`;
 
 // ---- 체크리스트 ----
-export function checklistView(st, week) {
+export function checklistView(st, week, data) {
   const j = judgeAll(st.items, st.trip);
   if (!st.items.length) return '<p class="hint">담은 제품이 여기에 정리돼요.</p>';
+  const src = (it) => { const x = it.id && data?.categories.find((c) => c.id === it.cat)?.items.find((k) => k.id === it.id); return x ? ext(itemUrl(x), `${x.rank}위`, 'go') : ''; };
   const row = (r, i) => {
     const it = r.it, key = it.kind === 'battery' ? `b${i}` : `${it.id || it.name}-${it.ml}`;
     const note = it.kind === 'battery' ? (r.code === 'bat-ask' ? '항공사 승인 필요' : r.code === 'bat-ok' ? '몸에 지니기' : '반입 불가') : it.pour ? `${it.ml}ml에서 ${it.pour}ml 용기에 덜기` : `${it.ml}ml`;
-    return `<li><label><input type="checkbox" data-act="done" data-key="${esc(key)}" ${st.done?.includes(key) ? 'checked' : ''}><span><b>${esc(label(it))}</b><small>${note}</small></span></label>${it.place === 'checked' || it.pour ? btn('undo', '되돌리기', `data-i="${i}" aria-label="${esc(label(it))} 되돌리기"`, 'text') : ''}<button type="button" class="x" data-act="del" data-i="${i}" aria-label="${esc(label(it))} 빼기">${icon('close')}</button></li>`;
+    return `<li><label><input type="checkbox" data-act="done" data-key="${esc(key)}" ${st.done?.includes(key) ? 'checked' : ''}><span><b>${esc(label(it))}</b><small>${note}</small></span></label>${src(it)}${it.place === 'checked' || it.pour ? btn('undo', '되돌리기', `data-i="${i}" aria-label="${esc(label(it))} 되돌리기"`, 'text') : ''}<button type="button" class="x" data-act="del" data-i="${i}" aria-label="${esc(label(it))} 빼기">${icon('close')}</button></li>`;
   };
   const group = (title, ic, codes) => { const l = j.rows.map((r, i) => [r, i]).filter(([r]) => codes.includes(r.code)); return l.length ? `<h3>${icon(ic)}${title}</h3><ul class="check">${l.map(([r, i]) => row(r, i)).join('')}</ul>` : ''; };
   return group(st.trip === 'dom' ? '기내 가방' : '1L 지퍼백', 'drop', ['ok']) + group('위탁 수하물', 'case', ['checked']) + group('기내에 직접 휴대', 'battery', ['bat-ok', 'bat-ask']) + group('아직 해결 안 됨', 'stop', ['over', 'bat-no', 'bat-many'])
     + (st.items.some((x) => x.type === 'perfume' && x.place === 'checked') ? '<p class="hint">향수는 불이 붙는 물질이라 부칠 때 별도 기준이 있을 수 있어요. 항공사에 확인해 주세요.</p>' : '')
     + (st.news?.length ? `<div class="news"><h3>저장한 뒤 순위가 새로 측정됐어요</h3><ul>${st.news.map((x) => `<li>${esc(x.name)} <b>${x.to === null ? '순위에서 빠짐' : x.to === x.from ? `${x.to}위 그대로` : `${x.from}위에서 ${x.to}위로`}</b></li>`).join('')}</ul></div>` : '')
-    + `<div class="act">${btn('save', '이 기기에 저장', '', 'btn main')}${btn('copy', '목록 복사')}${btn('share', '링크 공유')}</div><p class="hint">순위 출처: GenRank.com · 측정 주: ${week} 주차</p>`;
+    + `<div class="act">${btn('save', '이 기기에 저장', '', 'btn main')}${btn('copy', '목록 복사')}${btn('share', '링크 공유')}${btn('card', '결과 이미지로 자랑하기')}</div><p class="hint">순위 출처: GenRank.com · 측정 주: ${week} 주차</p>`;
 }
 export function barView(st) {
   const j = judgeAll(st.items, st.trip); const bad = j.blocked.length;
@@ -196,4 +197,18 @@ export function pageMeta(st, data) {
   const c = catById(st.cat).label; const j = judgeAll(st.items, st.trip); const n = st.items.length;
   if (st.demo || !n) return { title: `${c} 기내 반입 되나요? AI 추천템, 공항 보안검색대 통과할까?`, desc: `AI가 추천한 ${c} 순위(${data.week} 주차)에서 여행에 챙길 제품을 고르면 100ml 제한과 1L 지퍼백 용량을 바로 판정해요.` };
   return { title: `내 파우치 ${n}개, ${j.clear ? '모두 기준 안' : j.blocked.length ? `${j.blocked.length}개 걸림` : '지퍼백 초과'} | 공항 보안검색대 통과할까?`, desc: `${st.items.slice(0, 3).map(label).join(', ')}${n > 3 ? ` 외 ${n - 3}개` : ''}의 기내 반입 판정과 출국 전 패킹 체크리스트예요.` };
+}
+
+// ---- 공유 이미지: 엑스레이 결과 한 장 ----
+export function cardSvg(st, data) {
+  const j = judgeAll(st.items, st.trip); const n = st.items.length; const held = j.blocked.length;
+  const rows = j.rows.slice(0, 7); const W = 1080, cell = Math.min(190, 980 / Math.max(rows.length, 1)); const x0 = (W - cell * rows.length) / 2;
+  const css = '.a{fill:#dc7a1c;fill-opacity:.55;stroke:#a65408;stroke-width:1.3}.b{fill:#3c7a58;fill-opacity:.6;stroke:#24553b}.c{stroke:#1d4f91;stroke-width:1.6;fill:none}.held .a{fill:#b0261c;stroke:#7d150e}text{font-family:"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif}';
+  const g = rows.map((r, i) => {
+    const bat = r.it.kind === 'battery'; const b = bat ? { w: 70, h: 38, d: '<rect class="b" width="64" height="38" rx="5"/><rect class="b" x="65" y="12" width="5" height="14"/>' } : bottle(r.it.pour ? 'etc' : r.it.type, container(r.it));
+    const k = Math.min(2.6, 270 / b.h, (cell - 24) / b.w); const [c, t] = BADGE[r.code]; const cx = x0 + cell * (i + 0.5); const col = c === 'held' ? '#b0261c' : c === 'pass' ? '#17653f' : '#1d4f91';
+    return `<g class="${c}" transform="translate(${cx - (b.w * k) / 2} ${690 - b.h * k}) scale(${k})">${b.d}</g><text x="${cx}" y="755" text-anchor="middle" font-size="36" font-weight="800" fill="${col}">${t}</text><text x="${cx}" y="795" text-anchor="middle" font-size="28" fill="#53615c">${bat ? `${r.it.wh}Wh` : `${container(r.it)}ml`}</text>`;
+  }).join('');
+  const a = data.answers; const head = held ? `${n}개 중 ${held}개가 걸렸어요` : j.overflow ? `지퍼백이 ${-j.left}ml 넘쳤어요` : `${n}개 모두 기준 안이에요`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080"><style>${css}</style><rect width="1080" height="1080" fill="#e9eceb"/><text x="60" y="110" font-size="38" fill="#53615c">AI 추천템, 공항 보안검색대 통과할까?</text><text x="60" y="235" font-size="92" font-weight="800" fill="${held || j.overflow ? '#b0261c' : '#17653f'}" letter-spacing="-3">${head}</text><rect x="0" y="350" width="1080" height="340" fill="#fff"/><rect x="0" y="690" width="1080" height="14" fill="#33423d"/><rect x="0" y="704" width="1080" height="116" fill="#dfe5e3"/>${g}<rect y="850" width="1080" height="230" fill="#15211e"/><text x="60" y="925" font-size="38" font-weight="700" fill="#fff">${a?.n ? `AI 화장품 추천 답변 ${a.n}개 중 기내 반입을 말한 건 ${a.carry}개` : '액체 100ml, 1L 지퍼백 기준'}</text><text x="60" y="985" font-size="30" fill="#c3d0cb">한국 출발 ${st.trip === 'dom' ? '국내선' : '국제선'} 기준 · 순위 출처 GenRank.com, ${data.week} 주차</text>${rows.length < n ? `<text x="60" y="1035" font-size="28" fill="#c3d0cb">그림에는 ${rows.length}개만 담았어요</text>` : ''}</svg>`;
 }

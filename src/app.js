@@ -1,5 +1,5 @@
 import { CATS, LIMIT, encodeItems, decodeItems, findItem, toItem, preset, mahToWh, checklistText, judgeAll, bestFit, container, askText, quickCheck, dday, makeIcs, snapshot, rankNews, keepLost } from './core.js';
-import { resultView, quickView, tabsView, listView, errorView, checklistView, barView, pageMeta } from './view.js';
+import { cardSvg, resultView, quickView, tabsView, listView, errorView, checklistView, barView, pageMeta } from './view.js';
 
 const $ = (s) => document.querySelector(s);
 const ROOT = document.documentElement.dataset.root || './';
@@ -29,7 +29,7 @@ function render(parts = ['result', 'list', 'check']) {
   if (!data) return;
   if (parts.includes('result')) $('#result').innerHTML = resultView(st, data);
   if (parts.includes('list')) { $('#tabs').innerHTML = tabsView(st); $('#list').innerHTML = st.error ? errorView(st.error) : listView(st, data); }
-  if (parts.includes('check')) $('#checklist').innerHTML = checklistView(st, data.week);
+  if (parts.includes('check')) $('#checklist').innerHTML = checklistView(st, data.week, data);
   st.anim = undefined;
   $('#bar').innerHTML = barView(st);
   dateNote();
@@ -133,6 +133,16 @@ const actions = {
   swap(b) { const i = +b.dataset.i; const hit = findItem(data, b.dataset.id, st.items[i].cat); st.items[i] = toItem(hit.item, hit.cat.id, +b.dataset.ml); st.demo = false; render(); toast('기준에 맞는 제품으로 바꿨어요.'); },
   save() { toast(store.set({ items: encodeItems(st.items), done: st.done, trip: st.trip, date: st.date, week: data.week, snap: snapshot(st.items, data) }) ? '이 기기에 저장했어요. 다시 열면 그대로 나와요.' : '이 브라우저에서는 저장할 수 없어요. 목록 복사를 써 주세요.'); },
   copy() { copy(checklistText(st.items, st.trip, data.week, shareUrl()), '체크리스트를 복사했어요.'); },
+  async card() {
+    if (!st.items.length) return toast('제품을 먼저 담아 주세요.');
+    try {
+      const img = new Image(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg(st, data))}`; await img.decode();
+      const c = document.createElement('canvas'); c.width = c.height = 1080; c.getContext('2d').drawImage(img, 0, 0);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/png')); const file = new File([blob], 'airport-check.png', { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: document.title }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('결과 이미지를 저장했어요.');
+    } catch { toast('이미지를 만들지 못했어요. 링크 공유를 써 주세요.'); }
+  },
   async share() {
     const url = shareUrl();
     if (navigator.share) { try { await navigator.share({ title: document.title, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -161,7 +171,7 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'date') { st.date = e.target.value; dateNote(); autosave(); }
 });
 const toResult = () => $('#result').scrollIntoView();
-function quick() { if (!data) return toast('순위를 불러온 뒤에 쓸 수 있어요.'); $('#qa').innerHTML = quickView(quickCheck($('#quick input').value, data), st.trip); }
+function quick() { if (!data) return toast('순위를 불러온 뒤에 쓸 수 있어요.'); $('#qa').innerHTML = quickView(quickCheck($('#quick input').value, data), st.trip, data.week); }
 $('#quick').addEventListener('submit', (e) => { e.preventDefault(); quick(); $('#quick input').blur(); });
 $('#q').addEventListener('input', (e) => { st.q = e.target.value.slice(0, 40); st.more = false; render(['list']); });
 $('#search').addEventListener('submit', (e) => { e.preventDefault(); $('#q').blur(); });
