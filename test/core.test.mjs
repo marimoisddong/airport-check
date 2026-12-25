@@ -1,3 +1,5 @@
+import { shape } from '../scripts/data.mjs';
+import { readAnswer, answerItems, judgeAnswers } from '../src/core.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -56,8 +58,7 @@ import { existsSync } from 'node:fs';
 import { legItems, legRows, demoBuys, catRisk, brandList, ROUTES } from '../src/core.js';
 import { barView } from '../src/view.js';
 const P = (g) => ({ kind: 'powder', name: '가루', g, place: 'bag' });
-const real = JSON.parse(readFileSync('data/rankings.json')); const realSizes = JSON.parse(readFileSync('data/sizes.json')).sizes; const realAns = JSON.parse(readFileSync('data/answers.json'));
-real.answers = realAns; for (const c of real.categories) for (const x of c.items) { x.id = x.uid.slice(0, 8); x.type ??= typeOf(x.name, c.id); if (realSizes[x.slug]) x.sizes = realSizes[x.slug]; }
+const real = shape(JSON.parse(readFileSync('data/rankings.json')), JSON.parse(readFileSync('data/sizes.json')), JSON.parse(readFileSync('data/answers.json')));
 test('노선 스위치: 가루 350g은 미국행에서 걸리고 호주행은 확인, 나머지는 통과', () => {
   assert.deepEqual(Object.keys(ROUTES), ['intl', 'us', 'au', 'dom']); assert.deepEqual(['intl', 'us', 'au', 'dom'].map((r) => codes([P(350)], r)[0]), ['pow-ok', 'pow-no', 'pow-ask', 'pow-ok']); assert.deepEqual(codes([P(349)], 'us'), ['pow-ok']); });
 test('노선 스위치: 200ml 액체는 국내선에서만 통과', () => assert.deepEqual(['intl', 'us', 'au', 'dom'].map((r) => codes([L(200)], r)[0]), ['over', 'over', 'over', 'ok']));
@@ -82,7 +83,7 @@ test('첫 화면은 자바스크립트 없이도 실제 데이터로 채워져 �
 
 // ---- 순위로 짜기, 완성본, 여행 일수, 질문 페이지 ----
 import { readdirSync } from 'node:fs';
-import { composeByRank, planPack, needMl, potFor, demoFull, topOver, topFinding, eveTasks } from '../src/core.js';
+import { composeByRank, planPack, needMl, potFor, demoFull, topOver, firstPass, eveTasks } from '../src/core.js';
 import { stageView, packView, planView, factView } from '../src/view.js';
 import { QUESTIONS } from '../scripts/questions.mjs';
 const T = (ml, o = {}) => L(ml, { type: 'toner', ...o });
@@ -94,7 +95,7 @@ test('완성본: 100ml 초과는 덜고, 덜 수 없으면 부치고, 못 가져
   const p = planPack([T(200), L(700), B(200), L(50)], 'intl', 4); assert.deepEqual(p.ops.map((o) => [o.i, o.op, o.ml]), [[0, 'pour', 30], [1, 'check', undefined], [2, 'del', undefined]]); assert.equal(judgeAll(p.items).clear, true); });
 test('완성본: 1L 초과는 언제나 1L 안으로 끝난다', () => { for (const l of [Array(12).fill(0).map(() => L(100)), Array(12).fill(0).map(() => T(100)), demoFull(real)]) { assert.equal(judgeAll(planPack(l, 'intl', 30).items).clear, true); } });
 test('완성본: 문제가 없으면 아무것도 바꾸지 않는다', () => assert.equal(planPack([T(50), B(74)], 'intl', 4).ops.length, 0));
-test('발견: 확인과 미확인을 따로 세고 합이 맞는다', () => { for (const r of topOver(real)) for (const g of [r.top, r.rest]) assert.ok(g.over <= g.n && g.unknown >= 0); if (topFinding(real)) { const h = factView({ ...real, sizesCheckedAt: '2026-12-24' }); for (const w of ['계산식', '표본', '용량 미확인', '측정 주']) assert.ok(h.includes(w)); } });
+test('발견: 확인과 미확인을 따로 세고 합이 맞는다', () => { for (const r of topOver(real)) for (const g of [r.top, r.rest]) assert.ok(g.over <= g.n && g.unknown >= 0); if (firstPass(real)) { const h = factView({ ...real, sizesCheckedAt: '2026-12-24' }); for (const w of ['계산식', '표본', '용량 미확인', '측정 주']) assert.ok(h.includes(w)); } });
 test('전날 할 일은 담은 것에 따라 달라진다', () => { const k = (l, t) => eveTasks(l, t).map((x) => x.key); assert.ok(k([T(200, { pour: 30 }), B(74)], 'intl').includes('eve-pour')); assert.ok(k([B(74)], 'intl').includes('eve-bat')); assert.ok(!k([L(500)], 'dom').includes('eve-zip')); });
 test('질문 페이지: 제목과 설명이 다르고 규정 링크와 판정이 있다', () => { const ts = new Set(); for (const q of QUESTIONS) { const h = readFileSync(`dist/q/${q.slug}/index.html`, 'utf8'); ts.add(h.match(/<title>(.*?)<\/title>/)[1]); assert.match(h, /big-(ok|no|ask)/); assert.match(h, /확인<\/p>|시행<\/p>/); assert.ok(existsSync(`dist/og/q/${q.slug}.png`)); } assert.equal(ts.size, QUESTIONS.length); });
 test('모든 정적 페이지: 제목이 겹치지 않고, 안쪽 링크가 실제 파일을 가리키고, 첫 화면에서 다 연결된다', () => {
@@ -102,3 +103,23 @@ test('모든 정적 페이지: 제목이 겹치지 않고, 안쪽 링크가 실�
   for (const p of pages) { const h = readFileSync(`dist/${p}`, 'utf8'); if (!p.startsWith('p/')) titles.add(h.match(/<title>(.*?)<\/title>/)[1]); for (const [, u] of h.matchAll(/<a [^>]*href="(\.[^"#?]*)/g)) { const f = new URL(u, `http://x/${p}`).pathname; assert.ok(existsSync(`dist${f.endsWith('/') ? `${f}index.html` : f}`), `${p} -> ${u}`); } }
   assert.equal(titles.size, pages.filter((p) => !p.startsWith('p/')).length); const home = readFileSync('dist/index.html', 'utf8'); for (const p of pages) if (p !== 'index.html') assert.ok(home.includes(`href="./${p.replace('index.html', '')}"`), p);
   assert.equal((readFileSync('dist/sitemap.xml', 'utf8').match(/<loc>/g) || []).length, pages.length); });
+
+test('몇 위까지 내려가야 하나: 앞선 제품은 모두 못 들고 타고, 그 순위 제품은 통과한다', () => { const g = firstPass(real); if (g) { assert.ok(g.skipped.every((s) => s.item.rank < g.item.rank && !(s.item.sizes || []).some((z) => z.ml <= 100))); assert.ok(g.size.ml <= 100); } });
+
+// ---- AI 답변 읽기 ----
+const RD = { categories: [{ id: 'skincare', items: [{ id: 'a1a1a1a1', name: '하늘랩 이슬 토너', rank: 1, type: 'toner', sizes: [{ ml: 200 }] }, { id: 'b2b2b2b2', name: '바다랩 수분 토너', rank: 2, type: 'toner', sizes: [{ ml: 80 }] }, { id: 'c3c3c3c3', name: '숲속 진정 크림', rank: 3, type: 'cream' }] }] };
+const names = (r) => r.found.map((f) => [f.name, f.ml, f.from]);
+test('AI 답변 읽기: 번호 목록, 다음 줄 용량, 용량 없는 제품, 순위에 없는 제품', () => {
+  const r = readAnswer('추천해요\n1. **하늘랩의 이슬 토너** (250ml)\n2. [바다랩 수분 토너](https://x.com/500ml)\n   - 용량: 40ml\n3. 숲속 진정 크림\n4. 처음 보는 바디로션 300ml', RD);
+  assert.deepEqual(names(r), [['하늘랩 이슬 토너', 250, 'text'], ['바다랩 수분 토너', 40, 'text'], ['숲속 진정 크림', null, null], ['처음 보는 바디로션', 300, 'text']]); assert.equal(r.carry, false); assert.equal(answerItems(r).length, 3); assert.deepEqual(names(readAnswer('바다랩 수분 토너가 좋아요', RD)), [['바다랩 수분 토너', 80, 'data']]); });
+test('AI 답변 읽기: 설명문과 잡담은 제품으로 세지 않는다', () => { assert.equal(readAnswer('물 500ml를 하루 네 번 마시세요.\n향수는 기내 반입 시 100ml 이하로 준비하세요.\n크림은 2만원대예요.', data).found.length, 0); assert.equal(readAnswer('', data).found.length, 0); assert.equal(readAnswer('기내에 들고 타려면', data).carry, true); });
+test('AI 답변 읽기: 긴 글과 이상한 글자에도 멈추지 않는다', () => { const t0 = Date.now(); readAnswer('토너 '.repeat(20000) + '\n<img onerror=1> ((((**** 100ml'.repeat(500), real); assert.ok(Date.now() - t0 < 3000); });
+test('답변 집계는 개수만 남긴다', () => assert.deepEqual(judgeAnswers(['하늘랩 이슬 토너 200ml', '바다랩 수분 토너', '제품 없음', ''], RD), { n: 3, read: 2, held: 1, products: 2, over: 1, unknown: 0 }));
+test('독도 토너처럼 기획 세트로만 확인된 용량은 판정에 쓰지 않고 따로 적는다', () => { const n = JSON.parse(readFileSync('data/sizes.json')).notes; for (const k of Object.keys(n)) { assert.ok(n[k].text && /^https:/.test(n[k].url)); } });
+
+// ---- 일행과 나눠 담기 ----
+import { splitBags } from '../src/core.js';
+test('나눠 담기: 1L를 넘어도 둘이면 하나도 빼지 않고 통과한다', () => { const l = Array(14).fill(0).map(() => L(100)); assert.equal(judgeAll(l).overflow, true); const j = judgeAll(l, 'intl', 2); assert.equal(j.clear, true); assert.equal(j.bags.length, 2); assert.ok(j.bags.every((b) => b.ml <= 1000)); assert.deepEqual(j.bags.flatMap((b) => b.idx).sort((a, b) => a - b), l.map((_, i) => i)); assert.equal(planPack(l, 'intl', 4, {}, 2).ops.length, 0); });
+test('나눠 담기: 합계는 맞아도 한 개도 쪼갤 수 없으니 넘치면 넘친다고 한다', () => { const s = splitBags(Array(21).fill(95), 2); assert.equal(s.rest.length, 1); assert.equal(judgeAll(Array(21).fill(0).map(() => L(95)), 'intl', 2).overflow, true); assert.equal(judgeAll(planPack(Array(21).fill(0).map(() => L(95)), 'intl', 30, {}, 2).items, 'intl', 2).clear, true); });
+test('나눠 담기: 용기 100ml 제한은 그대로고, 배터리는 1인당 2개로 센다', () => { assert.equal(judgeAll([L(200)], 'intl', 4).blocked.length, 1); assert.equal(judgeAll([B(37), B(37), B(37)], 'intl', 2).blocked.length, 0); });
+test('주간 소식 페이지와 RSS가 생긴다', () => { const h = readFileSync('dist/week/index.html', 'utf8'); assert.match(h, /이번 주 검색대 소식/); const x = readFileSync('dist/feed.xml', 'utf8'); assert.match(x, /<item>/); assert.doesNotMatch(h + x, /undefined|NaN|null위/); });

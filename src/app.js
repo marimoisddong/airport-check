@@ -1,10 +1,10 @@
-import { CATS, LIMIT, encodeItems, decodeItems, findItem, toItem, preset, mahToWh, checklistText, judgeAll, bestFit, container, askText, quickCheck, legRows, legItems, demoBuys, guessType, ROUTES, SLOTS, DAYS, USE, composeByRank, planPack, demoFull, eveTasks, dday, makeIcs, snapshot, rankNews, keepLost } from './core.js';
-import { cardSvg, stageView, resultView, packView, planView, eveView, quickView, tabsView, listView, errorView, checklistView, barView, pageMeta, passInfo, buyList } from './view.js';
+import { CATS, LIMIT, encodeItems, decodeItems, findItem, toItem, preset, mahToWh, checklistText, judgeAll, bestFit, container, askText, quickCheck, readAnswer, answerItems, legRows, legItems, demoBuys, guessType, ROUTES, SLOTS, DAYS, PEOPLE, USE, composeByRank, planPack, demoFull, eveTasks, dday, makeIcs, snapshot, rankNews, keepLost } from './core.js';
+import { cardSvg, stageView, resultView, packView, planView, eveView, answerView, quickView, tabsView, listView, errorView, checklistView, barView, pageMeta, passInfo, buyList } from './view.js';
 
 const $ = (s) => document.querySelector(s);
 const ROOT = document.documentElement.dataset.root || './';
 const KEY = 'airport-check-v1';
-const st = { cat: document.documentElement.dataset.cat || 'suncare', q: '', more: false, trip: 'intl', leg: 'out', via: false, buys: [], items: [], done: [], demo: 'rank', days: DAYS.start, slots: [...SLOTS], use: {}, error: '', date: '', news: [] };
+const st = { cat: document.documentElement.dataset.cat || 'suncare', q: '', more: false, trip: 'intl', leg: 'out', via: false, buys: [], items: [], done: [], demo: 'rank', days: DAYS.start, people: 1, slots: [...SLOTS], use: {}, error: '', date: '', news: [] };
 let data = null, toastTimer;
 
 const store = {
@@ -20,6 +20,7 @@ function query() {
   if (st.leg === 'back') p.push('leg=back');
   if (st.via) p.push('via=1');
   if (st.days !== DAYS.start) p.push(`days=${st.days}`);
+  if (st.people > 1) p.push(`people=${st.people}`);
   const enc = (l) => encodeURIComponent(encodeItems(l)).replace(/%2C/g, ',').replace(/%7E/g, '~');
   if (!st.demo && st.buys.length) p.push(`buy=${enc(st.buys)}`);
   if (!st.demo) p.push(`items=${enc(st.items)}`);
@@ -71,7 +72,7 @@ function dateNote() {
   el.textContent = n === null ? '날짜를 넣으면 전날 밤 9시 알림을 캘린더에 담을 수 있어요.' : n < 0 ? '지난 날짜예요. 다음 여행 날짜를 넣어 주세요.' : n === 0 ? '오늘 출국해요. 지금 마지막으로 확인하세요.' : `출국까지 ${n}일 남았어요. 아래 할 일은 전날에 하세요.`;
   $('#eve').innerHTML = n !== null && n >= 0 ? eveView(st) : '';
 }
-const autosave = () => { const s = store.get(); if (s?.items === encodeItems(st.items)) store.set({ ...s, done: st.done, date: st.date, days: st.days, use: st.use }); };
+const autosave = () => { const s = store.get(); if (s?.items === encodeItems(st.items)) store.set({ ...s, done: st.done, date: st.date, days: st.days, people: st.people, use: st.use }); };
 const goodUse = (u) => Object.fromEntries(Object.entries(u || {}).filter(([k, v]) => Object.hasOwn(USE, k) && v > 0 && v <= 50));
 
 async function loadData() {
@@ -94,9 +95,10 @@ if ('IntersectionObserver' in window) {
   io.observe($('#stage'));
   addEventListener('beforeprint', () => document.documentElement.classList.remove('wait'));
 }
+setView('bag');
 async function start() {
   $('#list').setAttribute('aria-busy', 'true');
-  try { data = await loadData(); } catch (e) { $('#list').innerHTML = errorView(e.message); return; } finally { $('#list').removeAttribute('aria-busy'); }
+  try { data = await loadData(); } catch (e) { $('#list').innerHTML = $('#qa').innerHTML = errorView(e.message); return; } finally { $('#list').removeAttribute('aria-busy'); }
   const p = new URLSearchParams(location.search);
   if (CATS.some((c) => c.id === p.get('cat'))) st.cat = p.get('cat');
   st.q = (p.get('q') || '').slice(0, 40);
@@ -104,7 +106,8 @@ async function start() {
   if (p.get('leg') === 'back') st.leg = 'back';
   st.via = p.get('via') === '1';
   const dayN = (v) => (Number.isInteger(+v) && +v >= DAYS.min && +v <= DAYS.max ? +v : null);
-  st.days = dayN(p.get('days')) || st.days;
+  const manN = (v) => (Number.isInteger(+v) && +v >= PEOPLE.min && +v <= PEOPLE.max ? +v : null);
+  st.days = dayN(p.get('days')) || st.days; st.people = manN(p.get('people')) || 1;
   $('#q').value = st.q;
   const saved = store.get();
   if (p.has('items')) {
@@ -112,57 +115,63 @@ async function start() {
     if (saved?.items === encodeItems(st.items)) st.done = saved.done || [];
     if (r.lost) toast(`이번 주 순위에서 빠졌거나 읽을 수 없는 항목 ${r.lost}개는 뺐어요.`);
   } else if (saved?.items) {
-    st.items = decodeItems(keepLost(saved, data), data, st.cat).items; st.news = rankNews(saved, data); st.done = saved.done || []; st.trip = Object.hasOwn(ROUTES, saved.trip || '') ? saved.trip : st.trip; st.buys = decodeItems(saved.buys, data, st.cat).items; st.via = !!saved.via; st.days = dayN(p.get('days')) || dayN(saved.days) || st.days; st.use = goodUse(saved.use); st.demo = false;
+    st.items = decodeItems(keepLost(saved, data), data, st.cat).items; st.news = rankNews(saved, data); st.done = saved.done || []; st.trip = Object.hasOwn(ROUTES, saved.trip || '') ? saved.trip : st.trip; st.buys = decodeItems(saved.buys, data, st.cat).items; st.via = !!saved.via; st.days = dayN(p.get('days')) || dayN(saved.days) || st.days; st.use = goodUse(saved.use); st.people = manN(p.get('people')) || manN(saved.people) || 1; st.demo = false;
     toast('저장해 둔 체크리스트를 불러왔어요.');
   } else { st.items = preset(data); st.buys = demoBuys(); if (st.leg === 'back') st.demo = 'back'; }
   st.date = saved?.date || ''; $('#date').value = st.date;
   // 예시 화면은 이미 그려져 있으니 벨트 움직임을 끊지 않는다
-  render(st.demo && st.trip === 'intl' && st.leg === 'out' && st.days === DAYS.start && !window.__redraw ? ['list', 'check'] : undefined);
+  render(st.demo && st.trip === 'intl' && st.leg === 'out' && st.days === DAYS.start && st.people === 1 && !window.__redraw ? ['list', 'check'] : undefined);
   window.__redraw = true;
 }
 
 const actions = {
-  retry() { $('#list').innerHTML = '<p class="hint" role="status">순위를 다시 불러오는 중이에요.</p>'; start(); },
+  retry() { $('#qa').innerHTML = ''; $('#list').innerHTML = '<p class="hint" role="status">순위를 다시 불러오는 중이에요.</p>'; start(); },
   cat(b) { st.cat = b.dataset.cat; st.q = ''; st.more = false; $('#q').value = ''; render(['list']); $(`#tabs [data-cat=${st.cat}]`).focus(); },
   more() { st.more = true; render(['list']); $('#list .item:nth-child(6) a')?.focus(); },
   reset() { st.q = ''; $('#q').value = ''; render(['list']); $('#q').focus(); },
-  direct() { $('#extra').open = true; $('#dn').value = st.q; $('#direct').scrollIntoView(); $('#dml').focus(); },
+  direct() { $('#extra').open = true; $('#dn').value = st.q; go('#direct'); $('#dml').focus(); },
   ex(b) {
-    st.demo = b.dataset.ex; st.trip = 'intl'; st.leg = st.demo === 'back' ? 'back' : 'out'; st.done = []; st.news = [];
+    st.people = 1; st.demo = b.dataset.ex; st.trip = 'intl'; st.leg = st.demo === 'back' ? 'back' : 'out'; st.done = []; st.news = [];
     st.items = st.demo === 'full' ? demoFull(data) : preset(data); st.buys = demoBuys(); st.anim = 0; render();
   },
   days(b) { st.days = Math.min(DAYS.max, Math.max(DAYS.min, st.days + +b.dataset.d)); const box = b.closest('section').id; render(['plan', 'pack']); const same = $(`#${box} [data-act=days][data-d="${b.dataset.d}"]`); (same.disabled ? $(`#${box} [data-act=days]:not([disabled])`) : same).focus(); autosave(); },
+  people(b) { const big = !!b.closest('.fix'); st.people = Math.min(PEOPLE.max, Math.max(PEOPLE.min, st.people + +b.dataset.d)); render(['result', 'pack', 'check']); if (big) { go('#pack'); toast(`지퍼백 ${st.people}개로 나눴어요.`); } else { const e = $(`#stage [data-act=people][data-d="${b.dataset.d}"]`); (e.disabled ? $('#stage [data-act=people]:not([disabled])') : e).focus(); } autosave(); },
   slot(b) { const x = b.dataset.slot; st.slots = st.slots.includes(x) ? st.slots.filter((y) => y !== x) : [...st.slots, x]; render(['plan']); $(`#plan [data-slot=${x}]`).focus(); },
   compose() {
     st.items = composeByRank(data, st.days, st.slots, st.use).filter((x) => x.item).map((x) => toItem(x.item, x.cat, x.size.ml));
     st.leg = 'out'; st.buys = []; st.done = []; st.demo = false; st.anim = 0; render(); toResult(); toast(`순위대로 ${st.items.length}개를 담았어요.`);
   },
   plan() {
-    const rows = legRows(st); const p = planPack(rows.map((x) => x.it), st.trip, st.days, st.use); const n = p.ops.length;
+    const rows = legRows(st); const p = planPack(rows.map((x) => x.it), st.trip, st.days, st.use, st.people); const n = p.ops.length;
     for (const o of [...p.ops].reverse()) { const x = rows[o.i]; if (o.op === 'check') setPlace(x.ref, 'checked'); else if (o.op === 'pour') { x.ref[st.leg === 'back' ? 'bpour' : 'pour'] = o.ml; } else if (st.leg === 'back' && x.list === 'items') x.ref.gone = true; else st[x.list].splice(st[x.list].indexOf(x.ref), 1); }
-    st.demo = false; st.anim = 0; render(); $('#pack').scrollIntoView(); toast(`${n}가지를 바꿔서 완성했어요.`);
+    st.demo = false; st.anim = 0; render(); go('#pack'); toast(`${n}가지를 바꿔서 완성했어요.`);
   },
+  answer() {
+    st.items = answerItems(readAnswer($('#qi').value, data)); st.buys = []; st.done = []; st.demo = false; st.leg = 'out'; st.anim = 0; render(); toResult(); toast(`AI 답변에서 ${st.items.length}개를 올렸어요.`);
+  },
+  sample() { $('#qi').value = sampleAnswer(); quick(); },
+  view(b) { setView(b.dataset.view); scrollTo({ top: 0, behavior: 'instant' }); },
   leg(b) { setLeg(b.dataset.leg); toResult(); $('#pass [name=leg]:checked').focus({ preventScroll: true }); },
   buy(b) { const name = b.dataset.name; add({ kind: 'liquid', name, type: guessType(name === '화장수' ? '토너' : name), ml: +b.dataset.ml, place: 'bag', ...(bought() ? { air: true } : {}) }); },
   unbuy(b) { st.buys.splice(+b.dataset.i, 1); st.demo = false; render(); },
   where(b) { const it = st.buys[+b.dataset.i]; if (it.air) delete it.air; else it.air = true; st.demo = false; render(); toast(it.air ? '공항 면세점에서 산 걸로 바꿨어요.' : '시내에서 산 걸로 바꿨어요.'); },
   gone(b) { const it = st.items[+b.dataset.i]; it.gone = !it.gone; st.demo = false; render(); const d = $('#buylist details'); if (d) d.open = true; },
-  clear() { st.buys = []; st.leg = 'out'; st.items = []; st.done = []; st.demo = false; render(); $('#pick').scrollIntoView(); },
+  clear() { st.buys = []; st.leg = 'out'; st.items = []; st.done = []; st.demo = false; render(); go('#pick'); },
   add(b) { const hit = findItem(data, b.dataset.id, b.dataset.cat); if (!hit) return; add(toItem(hit.item, hit.cat.id, +b.dataset.ml)); if (b.closest('#risk, #qa')) toResult(); },
   fit() {
     const rows = legRows(st); const its = rows.map((x) => x.it);
     const idx = judgeAll(its, st.trip).rows.map((r, i) => [r.code, i]).filter(([c]) => c === 'ok').map(([, i]) => i);
     const keep = new Set(bestFit(idx.map((i) => container(its[i]))).map((k) => idx[k])); let n = 0;
     for (const i of idx) if (!keep.has(i)) { setPlace(rows[i].ref, 'checked'); n += 1; }
-    st.anim = 0; st.demo = false; render(); toast(`${n}개만 위탁으로 옮기고 ${keep.size}개를 지퍼백에 남겼어요.`);
+    st.people = 1; st.anim = 0; st.demo = false; render(); toast(`${n}개만 위탁으로 옮기고 ${keep.size}개를 지퍼백에 남겼어요.`);
   },
   scan() { st.anim = 0; render(['result']); },
-  ask(b) { const its = legItems(st); const it = b.dataset.i ? its[+b.dataset.i] : null; copy(askText(it, judgeAll(its, st.trip).left), '질문을 복사했어요. 쓰는 AI에 붙여 넣어 보세요.'); },
+  ask(b) { const its = legItems(st); const it = b.dataset.i ? its[+b.dataset.i] : null; copy(askText(it, judgeAll(its, st.trip, st.people).left), '질문을 복사했어요. 쓰는 AI에 붙여 넣어 보세요.'); },
   ics() {
     const n = dday(st.date);
     if (n === null || n < 0) { $('#date').focus(); return toast('출국일을 먼저 골라 주세요.'); }
     if (n === 0 || (n === 1 && new Date().getHours() >= 21)) return toast('전날 밤 9시가 이미 지났어요. 지금 바로 확인해 주세요.');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([makeIcs(st.date, `${checklistText(legItems(st), st.trip, data.week, shareUrl(), st.leg)}\n\n전날 할 일\n${eveTasks(legItems(st), st.trip, st.leg).map((t) => `[ ] ${t.text}`).join('\n')}`, shareUrl())], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([makeIcs(st.date, `${checklistText(legItems(st), st.trip, data.week, shareUrl(), st.leg, st.people)}\n\n전날 할 일\n${eveTasks(legItems(st), st.trip, st.leg, st.people).map((t) => `[ ] ${t.text}`).join('\n')}`, shareUrl())], { type: 'text/calendar;charset=utf-8' }));
     a.download = 'packing-check.ics'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('캘린더 파일을 만들었어요. 열어서 추가해 주세요.');
   },
   qadd(b) { add({ kind: 'liquid', name: b.dataset.name.replace(/[~,]/g, ' ').slice(0, 40), type: guessType(b.dataset.name), ml: +b.dataset.ml, place: 'bag' }); toResult(); },
@@ -172,8 +181,8 @@ const actions = {
   pour(b) { pickRow(b).ref[st.leg === 'back' ? 'bpour' : 'pour'] = +b.dataset.ml; st.demo = false; render(); toast(`${b.dataset.ml}ml 용기에 덜어 담는 걸로 바꿨어요.`); },
   undo(b) { setPlace(pickRow(b).ref, 'bag'); render(); },
   swap(b) { const x = pickRow(b); const hit = findItem(data, b.dataset.id, b.dataset.cat || x.ref.cat); st[x.list][st[x.list].indexOf(x.ref)] = toItem(hit.item, hit.cat.id, +b.dataset.ml); st.demo = false; render(); toast('기준에 맞는 제품으로 바꿨어요.'); },
-  save() { toast(store.set({ items: encodeItems(st.items), done: st.done, trip: st.trip, buys: encodeItems(st.buys), via: st.via, days: st.days, use: st.use, date: st.date, week: data.week, snap: snapshot(st.items, data) }) ? '이 기기에 저장했어요. 다시 열면 그대로 나와요.' : '이 브라우저에서는 저장할 수 없어요. 목록 복사를 써 주세요.'); },
-  copy() { copy(checklistText(legItems(st), st.trip, data.week, shareUrl(), st.leg), '체크리스트를 복사했어요.'); },
+  save() { toast(store.set({ items: encodeItems(st.items), done: st.done, trip: st.trip, buys: encodeItems(st.buys), via: st.via, days: st.days, people: st.people, use: st.use, date: st.date, week: data.week, snap: snapshot(st.items, data) }) ? '이 기기에 저장했어요. 다시 열면 그대로 나와요.' : '이 브라우저에서는 저장할 수 없어요. 목록 복사를 써 주세요.'); },
+  copy() { copy(checklistText(legItems(st), st.trip, data.week, shareUrl(), st.leg, st.people), '체크리스트를 복사했어요.'); },
   async card() {
     if (!legItems(st).length) return toast('제품을 먼저 담아 주세요.');
     try {
@@ -199,12 +208,12 @@ async function copy(text, ok) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b || b.type === 'checkbox') return;
   if (b.tagName === 'A') { if (e.metaKey || e.ctrlKey || !data) return; e.preventDefault(); }
-  if (b.dataset.act === 'retry') return actions.retry();
+  if (['retry', 'view'].includes(b.dataset.act)) return actions[b.dataset.act](b);
   if (!data) return toast('순위를 불러온 뒤에 쓸 수 있어요.');
   actions[b.dataset.act]?.(b);
 });
 document.addEventListener('change', (e) => {
-  if (e.target.name === 'trip') { st.trip = e.target.value; render(); if ($('#quick input').value) quick(); }
+  if (e.target.name === 'trip') { st.trip = e.target.value; render(); if ($('#qi').value) quick(); }
   if (e.target.name === 'leg') setLeg(e.target.value);
   if (e.target.id === 'via') { st.via = e.target.checked; render(['result']); }
   if (e.target.dataset.act === 'done') {
@@ -221,9 +230,17 @@ const pickRow = (b) => legRows(st)[+b.dataset.i];
 const bought = () => document.querySelector('[name=buyat]:checked').value === 'air';
 function setPlace(ref, place) { if (st.leg === 'back') { ref.bplace = place; delete ref.bpour; if (place === 'bag') { delete ref.pour; } } else { ref.place = place; delete ref.pour; } }
 function setLeg(leg) { st.leg = leg; if (st.demo && st.demo !== 'full') st.demo = leg === 'back' ? 'back' : 'rank'; st.anim = 0; render(); }
-const toResult = () => $('#stage').scrollIntoView();
-function quick() { if (!data) return toast('순위를 불러온 뒤에 쓸 수 있어요.'); $('#qa').innerHTML = quickView(quickCheck($('#quick input').value, data), st.trip, data.week); }
-$('#quick').addEventListener('submit', (e) => { e.preventDefault(); quick(); $('#quick input').blur(); });
+const toResult = () => go('#stage');
+// 휴대폰에서는 파우치·담기·근거 세 화면으로 나눈다. 넓은 화면과 자바스크립트가 없는 화면에서는 모두 펼친다
+const VIEW_OF = { plan: 'pick', pick: 'pick', round: 'pick', fact: 'why', stats: 'why', risk: 'why', rules: 'why', pages: 'why' };
+function setView(v) { document.body.dataset.view = v; document.querySelectorAll('#views button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === v)); }
+function go(sel) { const el = $(sel); if (!el) return; setView(VIEW_OF[el.closest('section')?.id] || 'bag'); el.scrollIntoView(); }
+document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a && a.hash.length > 1) { e.preventDefault(); go(a.hash); } });
+const sampleAnswer = () => { const by = (t) => data.categories.flatMap((c) => c.items).filter((x) => x.type === t && !x.solid).sort((a, b) => a.rank - b.rank)[0]?.name; return `여행 갈 때 챙기기 좋은 화장품이에요.\n1. ${by('toner')} 200ml\n2. ${by('serum')}\n3. ${by('cream')}\n4. ${by('sun')}\n5. 바디로션 300ml`; };
+function quick() { if (!data) return toast('순위를 불러온 뒤에 쓸 수 있어요.'); const t = $('#qi').value.trim(); $('#qa').innerHTML = /\n/.test(t) || t.length > 60 ? answerView(t, data, st.trip) : quickView(quickCheck(t, data), st.trip, data.week); }
+$('#quick').addEventListener('submit', (e) => { e.preventDefault(); quick(); $('#qi').blur(); });
+$('#qi').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !/\n/.test(e.target.value)) { e.preventDefault(); quick(); } });
+$('#qi').addEventListener('paste', () => setTimeout(() => { if (/\n/.test($('#qi').value.trim())) quick(); }));
 $('#q').addEventListener('input', (e) => { st.q = e.target.value.slice(0, 40); st.more = false; render(['list']); });
 $('#search').addEventListener('submit', (e) => { e.preventDefault(); $('#q').blur(); });
 $('#direct').addEventListener('submit', (e) => {

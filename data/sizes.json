@@ -780,6 +780,123 @@
     "src": "크리드 공식",
     "url": "https://creedboutique.com/"
    }
+  ],
+  "부쉬맨-워터프루프-프로-선크림": [
+   {
+    "ml": 50,
+    "src": "글로우픽",
+    "url": "https://www.glowpick.com/brands/13446",
+    "date": "2026-12-25"
+   },
+   {
+    "ml": 150,
+    "src": "Skinsli (150g 표기)",
+    "url": "https://skinsli.com/products/bushman-waterproof-pro-sunscreen-150g",
+    "date": "2026-12-25"
+   }
+  ],
+  "식물나라-워터프루프-선크림": [
+   {
+    "ml": 100,
+    "src": "글로우픽",
+    "url": "https://www.glowpick.com/categories/41?ids=144",
+    "date": "2026-12-25"
+   }
+  ],
+  "아떼-비건-릴리프-무기자차-선크림": [
+   {
+    "ml": 50,
+    "src": "29CM",
+    "url": "https://www.29cm.co.kr/products/3873946",
+    "date": "2026-12-25"
+   }
+  ],
+  "제로이드-데일리-선크림": [
+   {
+    "ml": 50,
+    "src": "글로우픽",
+    "url": "https://www.glowpick.com/brands/828",
+    "date": "2026-12-25"
+   }
+  ],
+  "바이오힐-보-프로바이오덤-3d-리프팅-크림": [
+   {
+    "ml": 50,
+    "src": "앳코스메",
+    "url": "https://www.cosme.net/variations/1169369/",
+    "date": "2026-12-25"
+   }
+  ],
+  "토니모리-원더-아쿠아-수분크림": [
+   {
+    "ml": 300,
+    "src": "컬리",
+    "url": "https://www.kurly.com/goods/5118448",
+    "date": "2026-12-25"
+   }
+  ],
+  "라운드랩-자작나무-수분-세럼": [
+   {
+    "ml": 50,
+    "src": "LOOKFANTASTIC",
+    "url": "https://www.lookfantastic.com/p/round-lab-birch-juice-serum-50ml/16858539/",
+    "date": "2026-12-25"
+   }
+  ],
+  "클린-웜-코튼": [
+   {
+    "ml": 60,
+    "src": "Lyko",
+    "url": "https://lyko.com/en/fragrance/mens-perfume/eau-de-parfum/clean-warm-cotton-edp-sp-60ml",
+    "date": "2026-12-25"
+   },
+   {
+    "ml": 30,
+    "src": "Lyko",
+    "url": "https://lyko.com/en/fragrance/mens-perfume/eau-de-parfum/clean-warm-cotton-edp-sp-60ml",
+    "date": "2026-12-25"
+   },
+   {
+    "ml": 10,
+    "src": "Lyko",
+    "url": "https://lyko.com/en/fragrance/mens-perfume/eau-de-parfum/clean-warm-cotton-edp-sp-60ml",
+    "date": "2026-12-25"
+   }
+  ],
+  "maison-margiela-by-the-fireplace": [
+   {
+    "ml": 100,
+    "src": "세포라 영국",
+    "url": "https://www.sephora.co.uk/p/maison-margiela-by-the-fireplace-eau-de-toilette",
+    "date": "2026-12-25"
+   },
+   {
+    "ml": 30,
+    "src": "세포라 영국",
+    "url": "https://www.sephora.co.uk/p/maison-margiela-by-the-fireplace-eau-de-toilette",
+    "date": "2026-12-25"
+   },
+   {
+    "ml": 10,
+    "src": "세포라 프랑스",
+    "url": "https://www.sephora.fr/p/replica-by-the-fireplace---eau-de-toilette-P10021113.html",
+    "date": "2026-12-25"
+   }
+  ],
+  "비플레인-녹두-약산성-클렌징폼": [
+   {
+    "ml": 80,
+    "src": "컬리",
+    "url": "https://www.kurly.com/goods/5053042",
+    "date": "2026-12-25"
+   }
   ]
+ },
+ "notes": {
+  "독도-토너-라운드랩": {
+   "text": "100ml는 500ml에 붙은 기획 세트로만 확인했고, 그 상품은 판매가 끝났어요.",
+   "src": "11번가",
+   "url": "https://www.11st.co.kr/products/9198774318"
+  }
  }
 }

@@ -2,6 +2,14 @@
  "week": "2026-12-20",
  "methodology": "7.2",
  "fetchedAt": "2026-12-22T00:34:35.554Z",
+ "history": [
+  {
+   "week": "2026-12-20",
+   "slot": "toner",
+   "name": "아누아 어성초 77 토너",
+   "rank": 43
+  }
+ ],
  "categories": [
   {
    "id": "suncare",
