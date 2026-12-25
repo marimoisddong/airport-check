@@ -898,5 +898,91 @@
    "src": "11번가",
    "url": "https://www.11st.co.kr/products/9198774318"
   }
+ },
+ "prices": {
+  "독도-토너-라운드랩": {
+   "ml": 200,
+   "won": 13500,
+   "src": "컬리",
+   "url": "https://www.kurly.com/goods/1001188197",
+   "date": "2026-12-26"
+  },
+  "토니모리-원더-세라마이드-모찌-토너": {
+   "ml": 500,
+   "won": 11880,
+   "src": "11번가",
+   "url": "https://www.11st.co.kr/products/9412357021",
+   "date": "2026-12-26"
+  },
+  "토리든-다이브인-저분자-히알루론산-토너": {
+   "ml": 300,
+   "won": 15900,
+   "src": "컬리",
+   "url": "https://www.kurly.com/goods/5061253",
+   "date": "2026-12-26"
+  },
+  "일리윤-세라마이드-아토-로션": {
+   "ml": 350,
+   "won": 11400,
+   "src": "컬리",
+   "url": "https://www.kurly.com/goods/5042183",
+   "date": "2026-12-26"
+  },
+  "토니모리-원더-아쿠아-수분크림": {
+   "ml": 300,
+   "won": 13600,
+   "src": "컬리",
+   "url": "https://www.kurly.com/goods/5118448",
+   "date": "2026-12-26"
+  },
+  "코스알엑스-더-6-펩타이드-스킨-부스터-세럼": {
+   "ml": 150,
+   "won": 17250,
+   "src": "아모레몰",
+   "url": "https://www.amoremall.com/kr/ko/product/detail?onlineProdSn=64702",
+   "date": "2026-12-26"
+  },
+  "라운드랩-1025-독도-클렌저": {
+   "ml": 150,
+   "won": 11700,
+   "src": "컬리",
+   "url": "https://www.kurly.com/goods/5060396",
+   "date": "2026-12-26"
+  },
+  "에스트라-아토베리어365-하이드로-에센스": {
+   "ml": 200,
+   "won": 27200,
+   "src": "아모레몰",
+   "url": "https://www.amoremall.com/kr/ko/product/detail?onlineProdSn=48427",
+   "date": "2026-12-26"
+  },
+  "일리윤-세라마이드-아토-집중-크림": {
+   "ml": 230,
+   "won": 15000,
+   "src": "컬리",
+   "url": "https://www.kurly.com/goods/5042182",
+   "date": "2026-12-26"
+  },
+  "라로슈포제-케어링-워시": {
+   "ml": 200,
+   "won": 25000,
+   "src": "글로우픽",
+   "url": "https://www.glowpick.com/brands/48",
+   "date": "2026-12-26"
+  },
+  "일리윤-세라마이드-아토-선로션": {
+   "ml": 180,
+   "won": 13100,
+   "src": "컬리",
+   "url": "https://www.kurly.com/goods/1002375063",
+   "date": "2026-12-26"
+  },
+  "히말라야-고보습-인텐시브-수분크림": {
+   "ml": 150,
+   "won": 6881,
+   "src": "신라면세점",
+   "url": "https://m.shilladfs.com/estore/kr/ko/p/3194265",
+   "date": "2026-12-26"
+  }
  }
 }

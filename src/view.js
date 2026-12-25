@@ -1,5 +1,5 @@
 // 상태 -> HTML 문자열. 빌드 때 미리 그리는 화면과 브라우저 화면이 같은 함수를 쓴다.
-import { PEOPLE, LIMIT, CATS, TYPE_LABEL, catById, catUrl, itemUrl, judgeAll, alternatives, container, typeStats, riskList, move, scope, ROUTES, POWDER, legItems, legRows, catRisk, demoBuys, USE, DAYS, SLOTS, composeByRank, planPack, perDay, needMl, topFinding, firstPass, potFor, readAnswer, answerItems, hasPrev, eveTasks } from './core.js';
+import { PEOPLE, LIMIT, CATS, TYPE_LABEL, catById, catUrl, itemUrl, judgeAll, alternatives, container, typeStats, riskList, move, scope, ROUTES, POWDER, legItems, legRows, catRisk, demoBuys, USE, DAYS, SLOTS, composeByRank, planPack, perDay, needMl, topFinding, pct, firstPass, potFor, readAnswer, answerItems, blindSpot, failsAt, hasPrev, eveTasks } from './core.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const P = {
@@ -118,11 +118,11 @@ const zeroTypes = (s) => { const z = s.rows.filter((x) => x.pass === 0); return 
 export function factView(data) {
   const f = firstPass(data), t = topFinding(data); if (!f) return '';
   const name = TYPE_LABEL[f.slot]; const cat = catById(f.cat).label; const all = [...f.skipped.map((x) => ({ ...x, z: x.item.sizes || [] })), { item: f.item, why: 'pass', z: f.item.sizes }];
-  const li = (x) => `<li class="${x.why}"><b>${x.item.rank}위</b><span>${esc(x.item.name)}<small>${x.z.length ? x.z.map((v) => `${v.ml}ml`).join(', ') : '용량 확인 필요'}</small>${x.item.note ? `<small>${esc(x.item.note.text)} ${ext(x.item.note.url, esc(x.item.note.src))}</small>` : ''}</span><em>${icon(x.why === 'pass' ? 'ok' : x.why === 'over' ? 'no' : 'tri')}${x.why === 'pass' ? `${f.size.ml}ml 통과` : x.why === 'over' ? '걸림' : '모름'}</em></li>`;
+  const li = (x) => `<li class="${x.why}"><b>${x.item.rank}위</b><span>${esc(x.item.name)}<small>${x.z.length ? x.z.map((v) => `${v.ml}ml`).join(', ') : '용량 확인 필요'}</small>${x.item.price ? `<small>${x.item.price.ml}ml ${won(x.item.price.won)}, ${ext(x.item.price.url, esc(x.item.price.src))} ${x.item.price.date} 확인</small>` : ''}${x.item.note ? `<small>${esc(x.item.note.text)} ${ext(x.item.note.url, esc(x.item.note.src))}</small>` : ''}</span><em>${icon(x.why === 'pass' ? 'ok' : x.why === 'over' ? 'no' : 'tri')}${x.why === 'pass' ? `${f.size.ml}ml 통과` : x.why === 'over' ? '걸림' : '모름'}</em></li>`;
   return `<h2>들고 탈 ${name}를 찾으려면 AI 추천 ${cat} ${f.item.rank}위까지 내려가야 해요</h2><p>순위를 위에서부터 읽었어요. ${f.item.rank}위 앞에 나온 ${name} ${f.skipped.length}개는 ${f.unknown ? `${f.over.length}개가 100ml를 넘는 용량만 확인됐고 ${f.unknown}개는 용량을 몰라요.` : '모두 100ml를 넘는 단품만 확인됐어요.'}</p>
 <ol class="descend">${all.slice(-6).map(li).join('')}</ol>
 ${f.item.prev != null && f.item.prev !== f.item.rank ? `<p class="wk"><b>지난주와 비교</b> 같은 제품이 지난주에는 ${f.item.prev}위였어요. ${f.item.prev > f.item.rank ? `한 주 사이 ${f.item.prev - f.item.rank}계단 올라와 전보다 빨리 만나요.` : `한 주 사이 ${f.item.rank - f.item.prev}계단 내려가 더 찾기 어려워졌어요.`}</p>` : ''}${data.history?.length > 1 ? `<details class="more"><summary>주간 기록 ${data.history.length}주 보기</summary><ul class="calc">${[...data.history].reverse().map((h) => `<li>${h.week} 주차: ${TYPE_LABEL[h.slot]} ${h.rank}위 ${esc(h.name)}</li>`).join('')}</ul></details>` : ''}
-${data.answers?.judged?.read ? `<p>${data.answers.week} 주차 실제 AI 답변 ${data.answers.judged.read}개를 붙여 넣기 기능에 그대로 넣어 보니, <b>${data.answers.judged.held}개에 100ml를 넘는 제품</b>이 들어 있었어요. ${api()}</p>` : ''}
+${data.answers?.judged?.read ? `<p>${data.answers.week} 주차 실제 AI 답변 ${data.answers.judged.read}개를 붙여 넣기 기능에 그대로 넣어 보니, <b>${data.answers.judged.held}개에 100ml를 넘는 제품</b>이 들어 있었어요.${data.answers.judged.missing != null ? ` 나온 제품 ${data.answers.judged.products}개 중 ${data.answers.judged.missing}개(${pct(data.answers.judged.missing, data.answers.judged.products)}%)는 용량이 안 적혀 있었어요.` : ''} ${api()}</p>` : ''}
 ${f.none.map((x) => `<p>${TYPE_LABEL[x.slot]}는 순위 안에 <b>들고 탈 수 있다고 확인된 제품이 없어요.</b> ${x.over}개는 100ml 초과, ${x.unknown}개는 용량 미확인이에요.</p>`).join('')}
 <dl class="how"><dt>계산식</dt><dd>${cat} 순위를 1위부터 읽어, 100ml 이하 용량이 처음 확인된 ${name}의 순위</dd><dt>표본</dt><dd>${cat} 순위 50위까지, 그중 ${f.item.rank}위 안의 ${name} ${all.length}개</dd><dt>용량 미확인</dt><dd>${f.unknown}개</dd><dt>측정 주</dt><dd>${data.week} 주차</dd><dt>자료</dt><dd>${api('GenRank API')} 순위 ${ext(catUrl(catById(f.cat)), 'GenRank.com')}<br>${own()} 용량, ${data.sizesCheckedAt} 확인</dd></dl>
 ${t ? `<p class="hint">함께 본 것: ${t.label} 상위 10위에서는 용량을 확인한 ${t.top.n}개 중 ${t.top.over}개, 11위부터는 ${t.rest.n}개 중 ${t.rest.over}개에 100ml 넘는 용량이 있어요. 표본이 작아 순위 때문이라고 말하기는 어려워요.</p>` : ''}<p class="hint">우리가 찾지 못한 작은 용량이 더 있을 수 있어요. 순위는 매주 새로 받아 다시 계산해요.</p>`;
@@ -166,8 +166,8 @@ const DEMO = { rank: '이번 주 순위에서 분야마다 가장 위 제품을 
 export function stageView(st) {
   const { trip } = st; const back = st.leg === 'back'; const items = legItems(st); const j = judgeAll(items, trip, st.people); const [tone, h, sub] = headline(j, trip, items.length, back);
   const w = Math.min(100, (j.bag / j.cap) * 100); const near = !j.overflow && j.bag >= j.cap * 0.8;
-  const gauge = trip === 'dom' ? '' : `<div class="gauge ${j.overflow ? 'full' : ''}"><div class="track" role="meter" aria-label="1L 지퍼백 사용량" aria-valuemin="0" aria-valuemax="${j.cap}" aria-valuenow="${Math.min(j.cap, j.bag)}"><i style="width:${w}%"></i></div><p><b>${j.bag}ml</b> / ${j.cap.toLocaleString('en-US')}ml <span>${j.overflow ? `${Math.max(-j.left, 0)}ml 초과` : `${j.left}ml 남음`}</span></p>${near ? '<p class="hint">용기 모양 때문에 실제로는 다 안 들어갈 수 있어요.</p>' : ''}${stepper('people', '함께 타는 사람', `${st.people}명`, st.people, PEOPLE)}${st.people > 1 ? `<p class="hint">지퍼백은 1인당 1개예요. ${j.bags.map((b, k) => `${k + 1}번 ${b.ml}ml`).join(', ')}로 나눴어요.</p>` : ''}</div>`;
-  return `<div class="scan ${tone}">${stageSvg(st, j)}<div class="verdict" role="status"><h2>${icon({ no: 'no', ok: 'ok', ask: 'tri' }[tone] || 'drop')}<span>${h}</span></h2><p>${esc(sub)}</p></div>${gauge}</div>${st.demo ? `<p class="demo">${DEMO[st.demo] || DEMO.rank} ${btn('clear', '비우고 내 것 담기', '', 'text')}</p>` : ''}`;
+  const gauge = trip === 'dom' ? '' : `<div class="gauge ${j.overflow ? 'full' : ''}"><div class="track" role="meter" aria-label="1L 지퍼백 사용량" aria-valuemin="0" aria-valuemax="${j.cap}" aria-valuenow="${Math.min(j.cap, j.bag)}"><i style="width:${w}%"></i></div><p><b>1L 지퍼백 ${j.bag}ml</b> / ${j.cap.toLocaleString('en-US')}ml <span>${j.overflow ? `${Math.max(-j.left, 0)}ml 초과` : `${j.left}ml 남음`}</span></p>${near ? '<p class="hint">용기 모양 때문에 실제로는 다 안 들어갈 수 있어요.</p>' : ''}${st.people > 1 ? `<p class="hint">지퍼백은 1인당 1개예요. ${j.bags.map((b, k) => `${k + 1}번 ${b.ml}ml`).join(', ')}로 나눴어요.</p>` : ''}</div>`;
+  return `<div class="scan ${tone}">${gauge}${stageSvg(st, j)}<div class="verdict" role="status"><h2>${icon({ no: 'no', ok: 'ok', ask: 'tri' }[tone] || 'drop')}<span>${h}</span></h2><p>${esc(sub)}</p></div></div>${st.demo ? `<p class="demo">${DEMO[st.demo] || DEMO.rank} ${btn('clear', '비우고 내 것 담기', '', 'text')}</p>` : ''}`;
 }
 const REASON = { ok: ['ok', '용기가 100ml 이하예요'], checked: ['case', '부치기로 했어요'], over: ['no', '용기가 100ml를 넘어요. 남은 양은 상관없어요'], 'bat-ok': ['ok', '100Wh 이하예요. 부치면 안 돼요'], 'bat-ask': ['tri', '100Wh를 넘어 항공사 승인이 필요해요'], 'bat-no': ['no', '160Wh를 넘어요'], 'bat-many': ['no', '1인당 2개까지예요'], steb: ['ok', '공항 면세점 밀봉 봉투라 크기를 안 봐요'], 'pow-ok': ['ok', '가루 제한에 안 걸려요'], 'pow-ask': ['tri', '무기 가루면 350ml 미만만 돼요'], 'pow-no': ['no', '미국행은 350ml 이상 가루를 못 들고 타요'] };
 export function resultView(st, data) {
@@ -328,14 +328,39 @@ export function cardSvg(st, data) {
 }
 
 // ---- AI 답변 붙여 넣기 결과 ----
-export function answerView(text, data, trip) {
+const won = (n) => `${n.toLocaleString('en-US')}원`;
+export function answerView(text, data, trip, auto = false) {
   const r = readAnswer(text, data); const n = r.found.length;
   if (!n) return `<p class="qa"><b>이 글에서 제품을 찾지 못했어요.</b> 제품 이름이 들어 있는 부분을 붙여 넣어 주세요. 하나만 볼 때는 ‘토너 120ml’처럼 적으면 돼요.</p>`;
-  const state = (f) => (!f.ml ? 'tri' : trip !== 'dom' && f.ml > LIMIT.container ? 'no' : 'ok'); const c = (k) => r.found.filter((f) => state(f) === k).length; const ready = answerItems(r).length;
-  const parts = [c('ok') ? `통과 ${c('ok')}개` : '', c('no') ? `걸림 ${c('no')}개` : '', c('tri') ? `용량 확인 필요 ${c('tri')}개` : ''].filter(Boolean).join(', ');
-  return `<p class="qa"><b>제품 ${n}개를 찾았어요.</b> ${parts}</p><ul class="why-list">${r.found.map((f) => `<li class="${state(f)}">${icon(state(f))}<span><b>${f.item ? ext(itemUrl(f.item), esc(f.name)) : esc(f.name)}</b> ${f.ml ? `${f.ml}ml` : ''}<small>${f.from === 'text' ? '글에 적힌 용량' : f.from === 'data' ? `글에 용량이 없어 ${own()} 값으로 판정` : '글에도 자료에도 용량이 없어요. 라벨을 확인하세요'}${f.item ? ` · ${api()} ${catById(f.cat).label} ${f.item.rank}위` : ''}</small></span></li>`).join('')}</ul>
-<p class="miss"><b>${r.carry ? '이 글은 기내 반입을 말했어요' : '이 글에 빠진 말'}</b>${r.carry ? '그래도 용기에 적힌 용량을 한 번 더 확인하세요.' : `기내 반입 이야기가 한 줄도 없어요.${c('no') ? ` 이대로 사면 ${c('no')}개를 검색대에서 못 들고 타요.` : ''}`}</p>
-${ready ? btn('answer', `${icon('case')}${ready}개를 검색대에 올리기`, '', 'btn main full') : ''}`;
+  const b = blindSpot(r.found, trip); const all = data.answers; const ready = answerItems(r).length;
+  const state = (f) => (!f.ml ? 'tri' : failsAt(f, trip) ? 'no' : 'ok');
+  const money = !b.held ? '<p class="big-ok">' + icon('ok') + '<span>버릴 제품이 없어요</span></p>' : `<p class="loss"><span>AI 추천대로 샀다가<br>공항에서 압수당할 뻔한 예상 손실</span><strong>${b.priced ? won(b.loss) : '가격 모름'}</strong></p>`;
+  const why = !b.held ? '' : `<p class="hint">100ml를 넘어 못 들고 타는 ${b.held}개${b.priced < b.held ? ` 중 가격을 아는 ${b.priced}개만 더했어요` : '의 값이에요'}. 부치거나 덜어 담으면 버리지 않아요.</p>`;
+  const fee = (f) => (f.won && failsAt(f, trip) ? ` · ${won(f.won)} ${f.wonFrom === 'text' ? '글에 적힌 가격' : `${ext(f.item.price.url, esc(f.item.price.src))} ${f.item.price.date} 확인`}` : failsAt(f, trip) ? ' · 가격 모름' : '');
+  return `<div class="spot">${money}${why}<dl class="rates"><div><dt>AI가 용량을 빠뜨린 비율</dt><dd><b>${pct(b.missing, b.n)}%</b><small>${b.n}개 중 ${b.missing}개</small></dd></div><div><dt>검색대 실패율</dt><dd><b>${b.known ? `${pct(b.held, b.known)}%` : '모름'}</b><small>용량을 아는 ${b.known}개 중 ${b.held}개</small></dd></div></dl>
+<p class="hint">${r.carry ? '이 글은 기내 반입을 말했어요.' : '이 글에 기내 반입 이야기는 한 줄도 없어요.'}${all?.n ? ` 이번 주 GenRank가 모은 AI 답변 ${all.n}개도 ${all.n - all.size}개(${pct(all.n - all.size, all.n)}%)가 용량을 안 적었어요.` : ''}</p>
+<details class="more"><summary>제품 ${n}개 판정 자세히 보기${b.n > b.known ? ` (용량 확인 필요 ${b.n - b.known}개)` : ''}</summary><ul class="why-list">${r.found.map((f) => `<li class="${state(f)}">${icon(state(f))}<span><b>${f.item ? ext(itemUrl(f.item), esc(f.name)) : esc(f.name)}</b> ${f.ml ? `${f.ml}ml ${failsAt(f, trip) ? '걸림' : '통과'}` : '용량 확인 필요'}<small>${f.from === 'text' ? '글에 적힌 용량' : f.from === 'data' ? `글에 용량이 없어 ${own()} 값으로 판정` : '글에도 자료에도 용량이 없어요. 라벨을 확인하세요'}${fee(f)}${f.item ? ` · ${api()} ${catById(f.cat).label} ${f.item.rank}위` : ''}</small></span></li>`).join('')}</ul></details>
+<div class="act">${ready && !auto ? btn('answer', `${icon('case')}${ready}개를 지퍼백에 담기`, '', 'btn main') : ''}${btn('receipt', `${icon('save')}영수증 이미지로 저장`)}</div></div>`;
+}
+// ---- 첫 화면 한 줄 사실: 순위 1위부터 50위까지 한 줄로 펴서, 들고 탈 제품이 처음 나오는 자리를 보여 준다
+export function heroView(data) {
+  const f = firstPass(data); if (!f) return '';
+  const name = TYPE_LABEL[f.slot], cat = catById(f.cat).label, end = Math.max(50, f.item.rank); const at = (n) => `${((n - 0.5) / end * 100).toFixed(1)}%`;
+  const paid = !f.unknown && f.over.every((s) => s.item.price); const sum = paid ? f.over.reduce((t, s) => t + s.item.price.won, 0) : 0;
+  return `<p class="kick">AI 추천의 기내 반입 맹점 분석기</p><h2>들고 탈 ${name}, AI 추천 <b>${f.item.rank}위</b>에서야 나와요</h2>
+<div class="rail" role="img" aria-label="AI 추천 ${cat} 순위 1위부터 ${end}위. ${f.skipped.map((s) => `${s.item.rank}위 ${s.why === 'over' ? '걸림' : '용량 모름'}`).join(', ')}, ${f.item.rank}위 처음 통과"><i style="width:${at(f.item.rank)}"></i>${f.skipped.map((s) => `<span class="${s.why === 'over' ? 'x' : 'q'}" style="left:${at(s.item.rank)}">${icon(s.why === 'over' ? 'no' : 'tri')}<small>${s.item.rank}위</small></span>`).join('')}<span class="o" style="left:${at(f.item.rank)}">${icon('ok')}<small>${f.item.rank}위</small></span></div>
+<p>${cat} 1~${f.item.rank - 1}위의 ${name} ${f.skipped.length}개는 ${f.unknown ? '들고 탈 수 있다고 확인되지 않았어요.' : '모두 100ml를 넘어 걸려요.'}${sum ? ` 순서대로 샀다면 <b>${won(sum)}</b>을 버릴 뻔했어요.` : ''} <a href="#fact">근거 보기</a></p><p class="src">측정 주: ${data.week} 주차 · 출처 ${ext(catUrl(catById(f.cat)), 'GenRank.com')}</p>`;
+}
+export const optsLine = (st) => `${st.leg === 'back' ? '오는 편' : '가는 편'} · ${ROUTES[st.trip].name} · ${st.people}명`;
+export const peopleCtl = (st) => stepper('people', '함께 타는 사람', `${st.people}명`, st.people, PEOPLE);
+
+// ---- 공유용 영수증: AI 추천대로 샀다면 ----
+export function receiptSvg(text, data, trip) {
+  const r = readAnswer(text, data), b = blindSpot(r.found, trip); const cutName = (t, k) => { let w = 0, o = ''; for (const ch of t) { w += ch.charCodeAt(0) > 255 ? 1 : 0.58; if (w > k) return `${o.trim()}…`; o += ch; } return t; };
+  const rows = [...r.found].sort((p, q) => failsAt(q, trip) - failsAt(p, trip)).slice(0, 8);
+  const line = (f, i) => { const bad = failsAt(f, trip), y = 470 + i * 62; return `<text x="110" y="${y}" font-size="30" fill="#15211e">${esc(cutName(f.name, 17))}</text><text x="700" y="${y}" text-anchor="end" font-size="30" fill="#4c5a55">${f.ml ? `${f.ml}ml` : '용량 모름'}</text><text x="970" y="${y}" text-anchor="end" font-size="30" font-weight="800" fill="${bad ? '#b0261c' : f.ml ? '#17653f' : '#8a4a00'}">${bad ? (f.won ? won(f.won) : '걸림') : f.ml ? '통과' : '확인 필요'}</text>`; };
+  const teeth = Array.from({ length: 24 }, (_, i) => `L${60 + i * 40 + 20} 1310L${60 + (i + 1) * 40} 1284`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><style>text{font-family:Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif}</style><rect width="1080" height="1350" fill="#c9d1ce"/><path d="M60 50V1284${teeth}L1020 50Z" fill="#fcfdfc"/><text x="540" y="140" text-anchor="middle" font-size="34" fill="#4c5a55">AI 추천템, 공항 보안검색대 통과할까?</text><text x="540" y="215" text-anchor="middle" font-size="58" font-weight="800" letter-spacing="-2" fill="#15211e">AI 추천대로 샀다면</text><text x="540" y="280" text-anchor="middle" font-size="30" fill="#4c5a55">${ROUTES[trip].name} 기준 · 측정 주 ${data.week}</text><path d="M110 330H970M110 1010H970" stroke="#76857f" stroke-width="3" stroke-dasharray="12 9"/><text x="110" y="390" font-size="28" fill="#4c5a55">제품</text><text x="970" y="390" text-anchor="end" font-size="28" fill="#4c5a55">판정</text>${rows.map(line).join('')}${r.found.length > 8 ? `<text x="110" y="976" font-size="26" fill="#4c5a55">외 ${r.found.length - 8}개</text>` : ''}<text x="110" y="1080" font-size="30" font-weight="700" fill="#15211e">공항에서 압수당할 뻔한 예상 손실</text><text x="970" y="1088" text-anchor="end" font-size="66" font-weight="800" fill="#b0261c">${b.held && !b.priced ? '가격 모름' : won(b.loss)}</text><text x="110" y="1160" font-size="32" fill="#15211e">AI가 용량을 빠뜨린 비율</text><text x="970" y="1160" text-anchor="end" font-size="36" font-weight="800" fill="#15211e">${pct(b.missing, b.n)}%</text><text x="110" y="1212" font-size="32" fill="#15211e">검색대 실패율</text><text x="970" y="1212" text-anchor="end" font-size="36" font-weight="800" fill="#15211e">${b.known ? `${pct(b.held, b.known)}%` : '모름'}</text><text x="540" y="1262" text-anchor="middle" font-size="24" fill="#4c5a55">${b.priced < b.held ? `가격을 모르는 ${b.held - b.priced}개는 뺐어요 · ` : ''}순위 GenRank.com</text></svg>`;
 }
 
 // ---- 이번 주 검색대 소식 ----

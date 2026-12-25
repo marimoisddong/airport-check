@@ -114,7 +114,7 @@ test('AI 답변 읽기: 번호 목록, 다음 줄 용량, 용량 없는 제품, 
   assert.deepEqual(names(r), [['하늘랩 이슬 토너', 250, 'text'], ['바다랩 수분 토너', 40, 'text'], ['숲속 진정 크림', null, null], ['처음 보는 바디로션', 300, 'text']]); assert.equal(r.carry, false); assert.equal(answerItems(r).length, 3); assert.deepEqual(names(readAnswer('바다랩 수분 토너가 좋아요', RD)), [['바다랩 수분 토너', 80, 'data']]); });
 test('AI 답변 읽기: 설명문과 잡담은 제품으로 세지 않는다', () => { assert.equal(readAnswer('물 500ml를 하루 네 번 마시세요.\n향수는 기내 반입 시 100ml 이하로 준비하세요.\n크림은 2만원대예요.', data).found.length, 0); assert.equal(readAnswer('', data).found.length, 0); assert.equal(readAnswer('기내에 들고 타려면', data).carry, true); });
 test('AI 답변 읽기: 긴 글과 이상한 글자에도 멈추지 않는다', () => { const t0 = Date.now(); readAnswer('토너 '.repeat(20000) + '\n<img onerror=1> ((((**** 100ml'.repeat(500), real); assert.ok(Date.now() - t0 < 3000); });
-test('답변 집계는 개수만 남긴다', () => assert.deepEqual(judgeAnswers(['하늘랩 이슬 토너 200ml', '바다랩 수분 토너', '제품 없음', ''], RD), { n: 3, read: 2, held: 1, products: 2, over: 1, unknown: 0 }));
+test('답변 집계는 개수만 남긴다', () => assert.deepEqual(judgeAnswers(['하늘랩 이슬 토너 200ml', '바다랩 수분 토너', '제품 없음', ''], RD), { n: 3, read: 2, held: 1, products: 2, over: 1, unknown: 0, missing: 1, loss: 0, priced: 0 }));
 test('독도 토너처럼 기획 세트로만 확인된 용량은 판정에 쓰지 않고 따로 적는다', () => { const n = JSON.parse(readFileSync('data/sizes.json')).notes; for (const k of Object.keys(n)) { assert.ok(n[k].text && /^https:/.test(n[k].url)); } });
 
 // ---- 일행과 나눠 담기 ----
@@ -123,3 +123,34 @@ test('나눠 담기: 1L를 넘어도 둘이면 하나도 빼지 않고 통과한
 test('나눠 담기: 합계는 맞아도 한 개도 쪼갤 수 없으니 넘치면 넘친다고 한다', () => { const s = splitBags(Array(21).fill(95), 2); assert.equal(s.rest.length, 1); assert.equal(judgeAll(Array(21).fill(0).map(() => L(95)), 'intl', 2).overflow, true); assert.equal(judgeAll(planPack(Array(21).fill(0).map(() => L(95)), 'intl', 30, {}, 2).items, 'intl', 2).clear, true); });
 test('나눠 담기: 용기 100ml 제한은 그대로고, 배터리는 1인당 2개로 센다', () => { assert.equal(judgeAll([L(200)], 'intl', 4).blocked.length, 1); assert.equal(judgeAll([B(37), B(37), B(37)], 'intl', 2).blocked.length, 0); });
 test('주간 소식 페이지와 RSS가 생긴다', () => { const h = readFileSync('dist/week/index.html', 'utf8'); assert.match(h, /이번 주 검색대 소식/); const x = readFileSync('dist/feed.xml', 'utf8'); assert.match(x, /<item>/); assert.doesNotMatch(h + x, /undefined|NaN|null위/); });
+
+// ---- 맹점 요약: 예상 손실, 용량 누락 비율, 실패율 ----
+import { blindSpot, priceIn } from '../src/core.js';
+import { answerView, heroView, receiptSvg } from '../src/view.js';
+const PD = { ...RD, week: '2026-01-04', answers: null, categories: RD.categories.map((c) => ({ ...c, items: c.items.map((x) => (/이슬 토너/.test(x.name) ? { ...x, slug: 'a', price: { ml: 200, won: 13500, src: '가게', url: 'https://example.com/a', date: '2026-01-05' } } : x)) })) };
+test('가격 읽기: 원, 만원, 만 천원을 읽고 가격이 아니면 비운다', () => { assert.equal(priceIn('약 25,000원'), 25000); assert.equal(priceIn('2만원대'), 20000); assert.equal(priceIn('2만 5천원'), 25000); assert.equal(priceIn('1.5만원'), 15000); assert.equal(priceIn('200ml'), null); });
+test('예상 손실: 걸린 제품만 더하고, 조사한 가격은 용량이 같을 때만 쓴다', () => {
+  const b = (t, trip) => blindSpot(readAnswer(t, PD).found, trip);
+  assert.equal(b('1. 하늘랩 이슬 토너 200ml').loss, 13500);
+  assert.deepEqual([b('1. 하늘랩 이슬 토너 500ml').loss, b('1. 하늘랩 이슬 토너 500ml').held, b('1. 하늘랩 이슬 토너 500ml').priced], [0, 1, 0]);
+  assert.equal(b('1. 하늘랩 이슬 토너 200ml, 20,000원').loss, 20000);
+  assert.equal(b('1. 하늘랩 이슬 토너 200ml', 'dom').loss, 0);
+});
+test('예상 손실: 다음 줄의 가격은 바로 앞 제품에만 붙는다', () => {
+  const f = readAnswer('1. 가나 바디로션 300ml\n- 가격: 9,900원\n2. 다라 토너 250ml\n3. 마바 세럼 30ml\n- 가격: 30,000원', PD).found;
+  assert.deepEqual(f.map((x) => x.won ?? null), [9900, null, 30000]); const b = blindSpot(f); assert.deepEqual([b.held, b.priced, b.loss], [2, 1, 9900]);
+});
+test('붙여 넣은 결과 맨 위에 손실과 두 비율이 나오고, 모르는 가격은 0원으로 쓰지 않는다', () => {
+  const h = answerView('1. 하늘랩 이슬 토너 200ml\n2. 가나 바디로션 300ml', PD, 'intl'); assert.match(h, /13,500원/); assert.match(h, /가격을 아는 1개만/); assert.ok(h.indexOf('예상 손실') < h.indexOf('판정 자세히'));
+  const u = answerView('1. 가나 바디로션 300ml\n2. 다라 크림 50ml', PD, 'intl'); assert.match(u, /가격 모름/); assert.doesNotMatch(u, /<strong>0원/);
+  for (const x of [h, u, receiptSvg('1. 가나 바디로션 300ml', PD, 'intl')]) assert.doesNotMatch(x, /undefined|NaN|null/);
+});
+test('가격 자료: 100ml를 넘는 확인된 용량에만, 출처와 확인 날짜와 함께 있다', () => { const z = JSON.parse(readFileSync('data/sizes.json')); for (const [k, p] of Object.entries(z.prices)) { assert.ok(p.ml > 100 && z.sizes[k].some((s) => s.ml === p.ml), k); assert.ok(p.won > 0 && /^https:/.test(p.url) && /^\d{4}-\d\d-\d\d$/.test(p.date), k); } });
+test('첫 화면: 맹점, 입력칸, 판정 버튼, 게이지 순서이고 설정은 접혀 있다', () => {
+  const h = readFileSync('dist/index.html', 'utf8'); const at = ['id="hero"', 'id="qi"', '판정하기', 'class="gauge', 'id="opts"', 'name="leg"'].map((x) => h.indexOf(x)); assert.ok(at.every((v, i) => v > 0 && (!i || v > at[i - 1])), at.join()); assert.doesNotMatch(h, /<details id="opts" open/);
+});
+test('README: 앞 40줄에 실행 방법과 코드가 실제로 부르는 API 경로가 있다', () => {
+  const l = readFileSync('README.md', 'utf8').split('\n'); assert.ok(l.length <= 121); const top = l.slice(0, 40).join('\n'); const src = readFileSync('scripts/fetch-genrank.mjs', 'utf8') + readFileSync('scripts/data.mjs', 'utf8') + readFileSync('src/core.js', 'utf8') + readFileSync('scripts/count-answers.mjs', 'utf8');
+  for (const x of ['npm install', 'npm test', 'npm run build', 'node scripts/fetch-genrank.mjs', '/rankings', '/questions/{slug}/results']) assert.ok(top.includes(x), x);
+  for (const m of top.matchAll(/products-beauty-[a-z]+/g)) assert.ok(src.includes(m[0]), m[0]);
+});

@@ -469,6 +469,11 @@ export const plainText = (t) => String(t).replace(/\]\([^)]*\)/g, ']').replace(/
 const squash = (s) => s.toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
 const words = (s) => s.toLowerCase().split(/[^0-9a-z가-힣]+/).filter((w) => w.length > 1);
 const COSME = /토너|스킨|세럼|앰플|에센스|크림|로션|에멀전|선스틱|클렌|폼|워시|오일|미스트|향수|퍼퓸|샴푸|바디|젤|밤\b/;
+// 글에 적힌 가격: 25,000원 / 2만원대 / 2만 5천원
+export function priceIn(l) {
+  const a = l.match(/(\d{1,3}(?:,\d{3})+|\d{4,7})\s*원/); if (a) return +a[1].replace(/,/g, '');
+  const b = l.match(/(\d+(?:\.\d+)?)\s*만\s*(?:(\d)\s*천)?\s*원/); return b ? Math.round(b[1] * 10000) + (b[2] ? b[2] * 1000 : 0) : null;
+}
 export function readAnswer(text, data) {
   const list = []; const known = new Set();
   for (const c of data.categories) for (const x of c.items) if (x.type && !known.has(x.id)) { known.add(x.id); list.push({ x, cat: c.id, key: squash(x.name), w: [...new Set(words(x.name))] }); }
@@ -476,33 +481,42 @@ export function readAnswer(text, data) {
   const lines = plainText(text).slice(0, 12000).split(/\r?\n/).map((raw) => { const mark = /^[\s*_#>]*(?:\||\d+[.)위])/.test(raw); return { mark, l: raw.replace(/[*_#>`|\[\]]/g, ' ').replace(/^\s*(?:[-•·]|\d+(?:[.)위]|\s))\s*/, '').replace(/\s+/g, ' ').trim() }; }).filter((x) => x.l);
   const NOTE = /용량|사이즈|가격|이하|이상|정도|하세요|니다|어요|아요|해요|마다|반입/;
   const mls = (l) => [...l.replace(/,/g, '').matchAll(/(\d+(?:\.\d+)?)\s*(?:ml|㎖|밀리|미리)/gi)].map((m) => +m[1]).filter((n) => n > 0 && n <= 5000);
-  const found = []; const seen = new Set(); let open = null, age = 0;
+  const found = []; const seen = new Set(); let open = null, age = 0, last = null, far = 0; // last: 가격을 붙일 바로 앞 제품
   for (const { l, mark } of lines) {
     let s = squash(l); const here = []; const lw = new Set(words(l));
     for (const p of list) if (p.key.length >= 4 && s.includes(p.key)) { here.push(p); s = s.replace(p.key, '#'); }
     if (!here.length) { const best = list.filter((p) => p.w.length >= 3 && p.w.every((w) => lw.has(w) || s.includes(w))).sort((a, b) => b.w.length - a.w.length)[0] || list.filter((p) => p.w.length === 2 && p.key.length >= 7 && p.w.every((w) => s.includes(w)))[0]; if (best) here.push(best); }
-    const v = mls(l);
+    const v = mls(l), won = priceIn(l); const at = found.length;
+    const pay = () => { if (found.length - at === 1 && won) found[at].won = won; if (found.length > at) { last = found.length - at === 1 ? found[at] : null; far = 0; } };
     if (here.length) {
       here.forEach((p, i) => { if (seen.has(p.x.id)) return; seen.add(p.x.id); found.push({ item: p.x, cat: p.cat, name: p.x.name, type: p.x.type, ml: here.length === 1 ? v[0] ?? null : v.length === here.length ? v[i] : null, from: 'text' }); });
-      open = here.length === 1 ? found.find((f) => f.item?.id === here[0].x.id) : null; age = 0; continue;
+      open = here.length === 1 ? found.find((f) => f.item?.id === here[0].x.id) : null; age = 0; pay(); continue;
     }
-    age += 1; if (mark) open = null; if (!v.length) continue;
+    age += 1; far += 1; if (mark) { open = null; last = null; } if (!v.length) { if (won && last && !last.won && far <= 5) last.won = won; continue; }
     const name = clean(l.slice(0, l.search(/\d+(?:\.\d+)?\s*(?:ml|㎖|밀리|미리)/i)).replace(/[\s:(,\-–—]+$/, ''));
     const product = l.length <= 90 && name.length >= 2 && !NOTE.test(name) && !CARRY_WORDS.some((w) => l.includes(w)) && (mark || COSME.test(name));
-    if (open && open.ml === null && age <= 5 && !product) { open.ml = v[0]; continue; }
+    if (open && open.ml === null && age <= 5 && !product) { open.ml = v[0]; if (won && !open.won) open.won = won; continue; }
     if (product) {
-      if (name.length >= 2 && !seen.has(name)) { seen.add(name); found.push({ name, type: guessType(name), ml: v[0], from: 'text' }); open = null; }
+      if (name.length >= 2 && !seen.has(name)) { seen.add(name); found.push({ name, type: guessType(name), ml: v[0], from: 'text' }); open = null; pay(); }
     }
   }
   for (const f of found) if (f.ml === null) { const z = f.item?.sizes?.[0]; if (z) Object.assign(f, { ml: z.ml, from: 'data' }); else f.from = null; }
+  for (const f of found) if (f.won) f.wonFrom = 'text'; else if (f.item?.price?.ml === f.ml) { f.won = f.item.price.won; f.wonFrom = 'data'; }
   return { found: found.slice(0, 40), carry: CARRY_WORDS.some((w) => plainText(text).includes(w)) };
 }
 export const answerItems = (r) => r.found.filter((f) => f.ml).map((f) => f.item ? toItem(f.item, f.cat, f.ml) : { kind: 'liquid', name: f.name, type: f.type, ml: f.ml, place: 'bag' });
+// 맹점 요약: 용량을 빠뜨린 비율, 검색대 실패율, 버릴 뻔한 돈. 모르는 값은 분모와 합계에서 뺀다
+export const failsAt = (f, trip = 'intl') => trip !== 'dom' && !!f.ml && f.ml > LIMIT.container && !f.item?.solid;
+export function blindSpot(found, trip = 'intl') {
+  const known = found.filter((f) => f.ml), held = known.filter((f) => failsAt(f, trip)), priced = held.filter((f) => f.won);
+  return { n: found.length, missing: found.filter((f) => f.from !== 'text').length, known: known.length, held: held.length, loss: priced.reduce((s, f) => s + f.won, 0), priced: priced.length };
+}
 // 답변 여러 개를 읽어 개수만 남긴다 (주간 집계)
 export function judgeAnswers(texts, data) {
-  const out = { n: 0, read: 0, held: 0, products: 0, over: 0, unknown: 0 };
+  const out = { n: 0, read: 0, held: 0, products: 0, over: 0, unknown: 0, missing: 0, loss: 0, priced: 0 };
   for (const t of texts.filter((x) => x && x.trim())) {
     out.n += 1; const { found } = readAnswer(t, data); const over = found.filter((f) => f.ml > LIMIT.container && !f.item?.solid).length;
+    const s = blindSpot(found); out.missing += s.missing; out.loss += s.loss; out.priced += s.priced;
     if (found.length) out.read += 1; if (over) out.held += 1; out.products += found.length; out.over += over; out.unknown += found.filter((f) => !f.ml).length;
   }
   return out;

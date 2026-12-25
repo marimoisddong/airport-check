@@ -1,7 +1,8 @@
 {
   "name": "airport-check",
-  "version": "1.0.0",
+  "version": "3.2.0",
   "private": true,
+  "description": "AI 추천의 기내 반입 맹점 분석기: AI 추천 글에서 빠진 용량, 검색대 실패율, 예상 손실 금액을 계산하는 정적 웹서비스",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
