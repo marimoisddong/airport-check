@@ -1,10 +1,61 @@
 {
-  "checkedAt": "2026-12-24",
+  "checkedAt": "2026-12-25",
   "items": [
-    { "title": "액체·젤·스프레이 (국제선)", "body": "용기 하나가 100ml 이하여야 하고, 1인당 1L 투명 지퍼백 1개에 담아야 해요. 남은 양이 아니라 용기 용량으로 봐요.", "source": "인천국제공항 제한물품 안내", "url": "https://www.airport.kr/ap_ko/905/subview.do", "date": "2026-12-24 확인" },
-    { "title": "액체·젤·스프레이 (국내선)", "body": "기내 반입에 용량 제한이 없어요.", "source": "인천국제공항 제한물품 안내", "url": "https://www.airport.kr/ap_ko/905/subview.do", "date": "2026-12-24 확인" },
-    { "title": "면세점에서 산 액체", "body": "액체물 면세품 전용봉투에 넣고 최종 목적지행 비행기를 탈 때까지 뜯지 않으면 용량과 관계없이 들고 탈 수 있어요.", "source": "인천국제공항 제한물품 안내", "url": "https://www.airport.kr/ap_ko/905/subview.do", "date": "2026-12-24 확인" },
-    { "title": "보조배터리", "body": "1인당 2개까지, 개당 160Wh 이하만 들고 탈 수 있어요. 100Wh를 넘으면 항공사 승인이 필요하고, 위탁 수하물에는 용량과 관계없이 넣을 수 없어요.", "source": "인천국제공항 제한물품 안내", "url": "https://www.airport.kr/ap_ko/905/subview.do", "date": "2026-12-24 확인" },
-    { "title": "비행기 안에서 보조배터리", "body": "보조배터리를 충전하거나 보조배터리로 다른 기기를 충전할 수 없어요.", "source": "국토교통부 발표 보도 (경향신문)", "url": "https://www.khan.co.kr/article/202604080741001", "date": "2026-04-20 시행" }
+    {
+      "title": "액체·젤·스프레이 (국제선)",
+      "body": "용기 하나가 100ml 이하여야 하고, 1인당 1L 투명 지퍼백 1개에 담아야 해요. 남은 양이 아니라 용기 용량으로 봐요.",
+      "source": "인천국제공항 제한물품 안내",
+      "url": "https://www.airport.kr/ap_ko/905/subview.do",
+      "date": "2026-12-25 확인"
+    },
+    {
+      "title": "액체·젤·스프레이 (국내선)",
+      "body": "기내 반입에 용량 제한이 없어요.",
+      "source": "인천국제공항 제한물품 안내",
+      "url": "https://www.airport.kr/ap_ko/905/subview.do",
+      "date": "2026-12-25 확인"
+    },
+    {
+      "title": "면세점에서 산 액체",
+      "body": "검색대를 지난 뒤 면세점에서 산 액체는 전용봉투에 밀봉한 채로 최종 목적지행 비행기를 탈 때까지 뜯지 않으면 100ml를 넘어도 들고 탈 수 있어요. 1L 지퍼백과 따로 봐요.",
+      "source": "인천국제공항 제한물품 안내",
+      "url": "https://www.airport.kr/ap_ko/905/subview.do",
+      "date": "2026-12-25 확인"
+    },
+    {
+      "title": "보조배터리",
+      "body": "1인당 2개까지, 개당 160Wh 이하만 들고 탈 수 있어요. 100Wh를 넘으면 항공사 승인이 필요하고, 위탁 수하물에는 용량과 관계없이 넣을 수 없어요.",
+      "source": "인천국제공항 제한물품 안내",
+      "url": "https://www.airport.kr/ap_ko/905/subview.do",
+      "date": "2026-12-25 확인"
+    },
+    {
+      "title": "비행기 안에서 보조배터리",
+      "body": "보조배터리를 충전하거나 보조배터리로 다른 기기를 충전할 수 없어요.",
+      "source": "국토교통부 발표 보도 (경향신문)",
+      "url": "https://www.khan.co.kr/article/202604080741001",
+      "date": "2026-04-20 시행"
+    },
+    {
+      "title": "미국행: 가루 제품",
+      "body": "화장품 가루를 포함해 용기당 350ml(12oz) 이상인 가루는 기내에 못 들고 타고 부쳐야 해요.",
+      "source": "대한항공 공지 보도 (항공여행정보)",
+      "url": "https://airtravelinfo.kr/air_news/1276184",
+      "date": "2018-06-30 시행"
+    },
+    {
+      "title": "미국행: 밀봉 면세품",
+      "body": "해외에서 산 면세 액체를 들고 미국에서 갈아탈 때는 투명한 밀봉 봉투에 담겨 있어야 해요. 미국 교통안전청은 100ml를 넘는 액체는 부치라고 권해요.",
+      "source": "미국 교통안전청(TSA)",
+      "url": "https://www.tsa.gov/travel/security-screening/liquids-aerosols-gels-rule",
+      "date": "2026-12-25 확인"
+    },
+    {
+      "title": "호주행: 액체와 가루",
+      "body": "액체는 용기당 100ml까지, 무기 가루는 1인당 350ml(350g) 미만만 들고 탈 수 있어요.",
+      "source": "호주 내무부",
+      "url": "https://immi.homeaffairs.gov.au/entering-leaving-subsite/Pages/Entering/Can-I-bring-it-in.aspx",
+      "date": "2026-12-25 확인"
+    }
   ]
 }

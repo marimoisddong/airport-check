@@ -49,3 +49,56 @@ test('바로 확인: 이름, 용량, 배터리, 없는 제품', () => {
   assert.deepEqual(quickCheck('큰 토너', data).hits.map((h) => h.item.id), ['aaaaaaaa']);
   assert.equal(quickCheck('토너 120ml', data).ml, 120); assert.equal(quickCheck('토너 120ml', data).hits.length, 3);
   assert.equal(quickCheck('보조배터리 20,000mAh', data).wh, 74); assert.equal(quickCheck('zzz', data).kind, 'none'); assert.equal(quickCheck('  ', data), null); assert.equal(quickCheck('120ml', data).hits.length, 0); });
+
+// ---- v3: 노선, 왕복, 리스크 지수, 브랜드 페이지 ----
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { legItems, legRows, demoBuys, catRisk, brandList, ROUTES } from '../src/core.js';
+import { barView } from '../src/view.js';
+const P = (g) => ({ kind: 'powder', name: '가루', g, place: 'bag' });
+const real = JSON.parse(readFileSync('data/rankings.json')); const realSizes = JSON.parse(readFileSync('data/sizes.json')).sizes; const realAns = JSON.parse(readFileSync('data/answers.json'));
+real.answers = realAns; for (const c of real.categories) for (const x of c.items) { x.id = x.uid.slice(0, 8); x.type ??= typeOf(x.name, c.id); if (realSizes[x.slug]) x.sizes = realSizes[x.slug]; }
+test('노선 스위치: 가루 350g은 미국행에서 걸리고 호주행은 확인, 나머지는 통과', () => {
+  assert.deepEqual(Object.keys(ROUTES), ['intl', 'us', 'au', 'dom']); assert.deepEqual(['intl', 'us', 'au', 'dom'].map((r) => codes([P(350)], r)[0]), ['pow-ok', 'pow-no', 'pow-ask', 'pow-ok']); assert.deepEqual(codes([P(349)], 'us'), ['pow-ok']); });
+test('노선 스위치: 200ml 액체는 국내선에서만 통과', () => assert.deepEqual(['intl', 'us', 'au', 'dom'].map((r) => codes([L(200)], r)[0]), ['over', 'over', 'over', 'ok']));
+test('밀봉 면세품은 100ml를 넘어도 통과하고 지퍼백 합계에서 빠진다', () => { const j = judgeAll([L(700, { air: true }), L(50)]); assert.equal(j.rows[0].code, 'steb'); assert.equal(j.bag, 50); assert.equal(j.clear, true); });
+test('왕복: 오는 편은 산 것까지 합쳐 다시 판정하고 다 쓴 것은 뺀다', () => {
+  const st = { trip: 'intl', leg: 'back', items: [L(100), L(100, { gone: true }), L(200, { place: 'checked', bplace: 'bag' })], buys: demoBuys() };
+  assert.equal(legItems(st).length, 5); assert.equal(legRows(st).filter((r) => r.list === 'buys').length, 3); assert.equal(legItems({ ...st, leg: 'out' }).length, 3);
+  assert.equal(judgeAll(legItems(st), 'intl').blocked.length, 2); });
+test('왕복: 갈 때 1L 안이던 파우치가 시내에서 산 액체로 넘친다', () => {
+  const st = { trip: 'intl', leg: 'out', items: Array(9).fill(0).map(() => L(100)), buys: [L(100), L(75)] };
+  assert.equal(judgeAll(legItems(st)).overflow, false); assert.equal(judgeAll(legItems({ ...st, leg: 'back' })).overflow, true); });
+test('왕복 상태가 URL에서 그대로 돌아온다', () => { const s = 'x~위스키~700~a,x~토너~200,w~단백질~400'; assert.equal(encodeItems(decodeItems(s, data).items), s); });
+test('고정 막대에 지퍼백 남은 용량과 부칠 것 개수가 있다', () => { const h = barView({ trip: 'intl', leg: 'out', items: [L(100), L(200)], buys: [] }); assert.match(h, /900ml 남음/); assert.match(h, /부칠 것<\/small><b>1개/); });
+test('리스크 지수: 화면 숫자가 원본 개수에서 다시 계산된다', () => { const rows = catRisk(real); assert.equal(rows.length, 5); for (const r of rows) { assert.equal(r.index, Math.round((r.held / r.known) * (r.silent / r.answers) * 100)); assert.ok(r.held <= r.known && r.silent <= r.answers); } });
+test('빌드하면 브랜드 정적 페이지가 실제로 생기고 제목·설명·og·원본 링크가 저마다 있다', () => {
+  execFileSync('node', ['scripts/build.mjs']); const list = brandList(real); assert.ok(list.length >= 3); const titles = new Set(), descs = new Set();
+  for (const b of list) { const h = readFileSync(`dist/brand/${b.slug}/index.html`, 'utf8'); titles.add(h.match(/<title>(.*?)<\/title>/)[1]); descs.add(h.match(/name="description" content="(.*?)"/)[1]);
+    const og = h.match(/property="og:image" content="(.*?)"/)[1]; assert.ok(existsSync(`dist/og/${og.split('/og/')[1]}`), og);
+    assert.match(h, /genrank\.com\//); assert.match(h, /측정 주: \d{4}-\d\d-\d\d 주차/); assert.match(h, /ml (통과|걸림)/); assert.doesNotMatch(h, /샘플 데이터|undefined|NaN|\p{Extended_Pictographic}/u); }
+  assert.equal(titles.size, list.length); assert.equal(descs.size, list.length); assert.match(readFileSync('dist/sitemap.xml', 'utf8'), new RegExp(`brand/${list[0].slug}/`)); });
+test('첫 화면은 자바스크립트 없이도 실제 데이터로 채워져 있다', () => { const h = readFileSync('dist/index.html', 'utf8'); assert.match(h, /리스크 지수/); assert.match(h, /오는 편/); assert.doesNotMatch(h.replace(/<script[\s\S]*?<\/script>/g, ''), /샘플 데이터|0 : 0|undefined|NaN|\p{Emoji_Presentation}/u); });
+
+// ---- 순위로 짜기, 완성본, 여행 일수, 질문 페이지 ----
+import { readdirSync } from 'node:fs';
+import { composeByRank, planPack, needMl, potFor, demoFull, topOver, topFinding, eveTasks } from '../src/core.js';
+import { stageView, packView, planView, factView } from '../src/view.js';
+import { QUESTIONS } from '../scripts/questions.mjs';
+const T = (ml, o = {}) => L(ml, { type: 'toner', ...o });
+test('순위로 짜기: 종류마다 위에서부터 보고 처음 통과한 제품을 순위 순서로 담는다', () => {
+  const p = composeByRank(real, 4); const got = p.filter((x) => x.item); assert.deepEqual(got.map((x) => x.item.rank), got.map((x) => x.item.rank).sort((a, b) => a - b));
+  for (const x of got) { assert.ok(x.size.ml <= 100); for (const s of x.skipped) { assert.ok(s.item.rank <= x.item.rank); assert.equal(s.why === 'unknown', !s.item.sizes?.length); } } });
+test('여행 일수에 맞춘 필요 용량과 공병 크기', () => { assert.equal(needMl('sun', 4), 12); assert.equal(potFor('sun', 4), 30); assert.equal(needMl('sun', 4, { sun: 5 }), 20); assert.equal(needMl('etc', 4), null); assert.equal(potFor('sun', 30), 100); });
+test('완성본: 100ml 초과는 덜고, 덜 수 없으면 부치고, 못 가져갈 배터리는 뺀다', () => {
+  const p = planPack([T(200), L(700), B(200), L(50)], 'intl', 4); assert.deepEqual(p.ops.map((o) => [o.i, o.op, o.ml]), [[0, 'pour', 30], [1, 'check', undefined], [2, 'del', undefined]]); assert.equal(judgeAll(p.items).clear, true); });
+test('완성본: 1L 초과는 언제나 1L 안으로 끝난다', () => { for (const l of [Array(12).fill(0).map(() => L(100)), Array(12).fill(0).map(() => T(100)), demoFull(real)]) { assert.equal(judgeAll(planPack(l, 'intl', 30).items).clear, true); } });
+test('완성본: 문제가 없으면 아무것도 바꾸지 않는다', () => assert.equal(planPack([T(50), B(74)], 'intl', 4).ops.length, 0));
+test('발견: 확인과 미확인을 따로 세고 합이 맞는다', () => { for (const r of topOver(real)) for (const g of [r.top, r.rest]) assert.ok(g.over <= g.n && g.unknown >= 0); if (topFinding(real)) { const h = factView({ ...real, sizesCheckedAt: '2026-12-24' }); for (const w of ['계산식', '표본', '용량 미확인', '측정 주']) assert.ok(h.includes(w)); } });
+test('전날 할 일은 담은 것에 따라 달라진다', () => { const k = (l, t) => eveTasks(l, t).map((x) => x.key); assert.ok(k([T(200, { pour: 30 }), B(74)], 'intl').includes('eve-pour')); assert.ok(k([B(74)], 'intl').includes('eve-bat')); assert.ok(!k([L(500)], 'dom').includes('eve-zip')); });
+test('질문 페이지: 제목과 설명이 다르고 규정 링크와 판정이 있다', () => { const ts = new Set(); for (const q of QUESTIONS) { const h = readFileSync(`dist/q/${q.slug}/index.html`, 'utf8'); ts.add(h.match(/<title>(.*?)<\/title>/)[1]); assert.match(h, /big-(ok|no|ask)/); assert.match(h, /확인<\/p>|시행<\/p>/); assert.ok(existsSync(`dist/og/q/${q.slug}.png`)); } assert.equal(ts.size, QUESTIONS.length); });
+test('모든 정적 페이지: 제목이 겹치지 않고, 안쪽 링크가 실제 파일을 가리키고, 첫 화면에서 다 연결된다', () => {
+  const pages = readdirSync('dist', { recursive: true }).filter((f) => f.endsWith('index.html')).map((f) => f.replaceAll('\\', '/')); const titles = new Set();
+  for (const p of pages) { const h = readFileSync(`dist/${p}`, 'utf8'); if (!p.startsWith('p/')) titles.add(h.match(/<title>(.*?)<\/title>/)[1]); for (const [, u] of h.matchAll(/<a [^>]*href="(\.[^"#?]*)/g)) { const f = new URL(u, `http://x/${p}`).pathname; assert.ok(existsSync(`dist${f.endsWith('/') ? `${f}index.html` : f}`), `${p} -> ${u}`); } }
+  assert.equal(titles.size, pages.filter((p) => !p.startsWith('p/')).length); const home = readFileSync('dist/index.html', 'utf8'); for (const p of pages) if (p !== 'index.html') assert.ok(home.includes(`href="./${p.replace('index.html', '')}"`), p);
+  assert.equal((readFileSync('dist/sitemap.xml', 'utf8').match(/<loc>/g) || []).length, pages.length); });

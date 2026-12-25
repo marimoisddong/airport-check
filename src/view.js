@@ -1,12 +1,18 @@
 // 상태 -> HTML 문자열. 빌드 때 미리 그리는 화면과 브라우저 화면이 같은 함수를 쓴다.
-import { LIMIT, CATS, TYPE_LABEL, catById, catUrl, itemUrl, judgeAll, alternatives, container, typeStats, riskList, move, scope } from './core.js';
+import { LIMIT, CATS, TYPE_LABEL, catById, catUrl, itemUrl, judgeAll, alternatives, container, typeStats, riskList, move, scope, ROUTES, POWDER, legItems, legRows, catRisk, demoBuys, USE, DAYS, SLOTS, composeByRank, planPack, perDay, needMl, topOver, topFinding, pct, hasPrev, eveTasks } from './core.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const P = {
   check: '<path d="M4 12.5l5 5L20 6.5"/>',
+  ok: '<circle cx="12" cy="12" r="9"/><path d="M7.500 12.500l3 3 6-6.500"/>',
+  no: '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M8.500 8.500l7 7M15.500 8.500l-7 7"/>',
+  tri: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.500M12 17v.1"/>',
+  save: '<path d="M12 4v11M7 10.500l5 5 5-5M4 20h16"/>',
   stop: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',
   case: '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 8V4h6v4M9 12v4M15 12v4"/>',
   battery: '<rect x="3" y="8" width="16" height="9" rx="2"/><path d="M21.5 11v3M12 9.5l-2.5 3.5h4L11 16"/>',
+  seal: '<path d="M5 8h14v12H5zM8 8V5h8v3M5 12h14"/><path d="M9.500 16l1.800 1.800 3.500-3.500"/>',
+  round: '<path d="M4 9h14l-4-4M20 15H6l4 4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>',
   link: '<path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/>',
@@ -19,36 +25,78 @@ const P = {
 export const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${P[n]}</svg>`;
 const ext = (url, text, cls = '') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${text}${icon('link')}</a>`;
 const btn = (act, text, extra = '', cls = 'btn') => `<button type="button" class="${cls}" data-act="${act}" ${extra}>${text}</button>`;
+const api = (t = 'GenRank API') => `<span class="from api">${t}</span>`;
+const own = (t = '직접 조사') => `<span class="from own">${t}</span>`;
+const fromApi = (z) => z.src === '제품명 표기' || /^GenRank/.test(z.src);
+const when = (d) => `<span class="nb">${d} 확인</span>`;
+export const sizeFrom = (z, data) => `${fromApi(z) ? api() : own()} ${ext(z.url, z.src === '제품명 표기' ? '제품 이름에 적힌 용량' : esc(z.src))} · ${when(z.date || data.sizesCheckedAt)}`;
 export const label = (it) => it.kind === 'battery' ? `보조배터리 ${it.wh}Wh` : it.name;
 
-// ---- 엑스레이 지퍼백 그림 ----
+// ---- 병 그림 ----
+const TINT = { sun: ['#f3c14b', '#8a5a00'], cream: ['#f4efe2', '#7b6f55'], serum: ['#cf7a2c', '#7a3d08'], perfume: ['#e9a79c', '#94483c'], toner: ['#a9cfe0', '#33677f'], cleanser: ['#a8d3bd', '#2f6a4c'], etc: ['#c9cfcc', '#5a6662'] };
 function bottle(type, ml) {
   const s = Math.cbrt(ml / 100); // 부피에 맞춰 크기를 정한다
-  const f = (n) => (n * s).toFixed(1);
+  const f = (n) => (n * s).toFixed(1); const [fill, line] = TINT[type] || TINT.etc;
+  const a = `class="a" fill="${fill}" fill-opacity=".92" stroke="${line}" stroke-width="1.4"`, b = `class="b" fill="#33423d" stroke="#15211e" stroke-width=".8"`, c = `class="c" fill="none" stroke="${line}" stroke-width="1.4"`;
+  const shine = (x, y, h) => `<path d="M${f(x)} ${f(y)}V${f(y + h)}" stroke="#fff" stroke-opacity=".75" stroke-width="${f(4)}" stroke-linecap="round" fill="none"/>`;
   switch (type) {
-    case 'sun': return { w: 42 * s, h: 112 * s, d: `<path class="a" d="M0 0H${f(42)}L${f(36)} ${f(90)}H${f(6)}Z"/><rect class="b" x="${f(10)}" y="${f(90)}" width="${f(22)}" height="${f(22)}" rx="2"/>` };
-    case 'cream': return { w: 68 * s, h: 58 * s, d: `<rect class="b" width="${f(68)}" height="${f(18)}" rx="3"/><rect class="a" x="${f(2)}" y="${f(18)}" width="${f(64)}" height="${f(40)}" rx="7"/>` };
-    case 'serum': return { w: 38 * s, h: 112 * s, d: `<rect class="b" x="${f(13)}" width="${f(12)}" height="${f(22)}" rx="4"/><rect class="b" x="${f(10)}" y="${f(20)}" width="${f(18)}" height="${f(14)}"/><rect class="a" y="${f(36)}" width="${f(38)}" height="${f(76)}" rx="6"/><path class="c" d="M${f(19)} ${f(34)}V${f(94)}"/>` };
-    case 'perfume': return { w: 58 * s, h: 98 * s, d: `<rect class="b" x="${f(19)}" width="${f(20)}" height="${f(26)}" rx="2"/><rect class="a" y="${f(30)}" width="${f(58)}" height="${f(68)}" rx="4"/><path class="c" d="M${f(29)} ${f(26)}V${f(88)}"/>` };
-    default: return { w: 44 * s, h: 118 * s, d: `<rect class="b" x="${f(11)}" width="${f(22)}" height="${f(20)}" rx="2"/><path class="a" d="M${f(13)} ${f(21)}H${f(31)}Q${f(44)} ${f(26)} ${f(44)} ${f(40)}V${f(112)}Q${f(44)} ${f(118)} ${f(38)} ${f(118)}H${f(6)}Q0 ${f(118)} 0 ${f(112)}V${f(40)}Q0 ${f(26)} ${f(13)} ${f(21)}Z"/>` };
+    case 'sun': return { w: 42 * s, h: 112 * s, d: `<path ${a} d="M0 0H${f(42)}L${f(36)} ${f(90)}H${f(6)}Z"/>${shine(10, 12, 62)}<rect ${b} x="${f(10)}" y="${f(90)}" width="${f(22)}" height="${f(22)}" rx="2"/>` };
+    case 'cream': return { w: 68 * s, h: 58 * s, d: `<rect ${b} width="${f(68)}" height="${f(18)}" rx="3"/><rect ${a} x="${f(2)}" y="${f(18)}" width="${f(64)}" height="${f(40)}" rx="7"/>${shine(10, 27, 20)}` };
+    case 'serum': return { w: 38 * s, h: 112 * s, d: `<rect ${b} x="${f(13)}" width="${f(12)}" height="${f(22)}" rx="4"/><rect ${b} x="${f(10)}" y="${f(20)}" width="${f(18)}" height="${f(14)}"/><rect ${a} y="${f(36)}" width="${f(38)}" height="${f(76)}" rx="6"/><path ${c} d="M${f(19)} ${f(36)}V${f(96)}"/>${shine(7, 48, 44)}` };
+    case 'perfume': return { w: 58 * s, h: 98 * s, d: `<rect ${b} x="${f(19)}" width="${f(20)}" height="${f(26)}" rx="2"/><rect ${a} y="${f(30)}" width="${f(58)}" height="${f(68)}" rx="4"/><path ${c} d="M${f(29)} ${f(30)}V${f(88)}"/>${shine(8, 42, 40)}` };
+    default: return { w: 44 * s, h: 118 * s, d: `<rect ${b} x="${f(11)}" width="${f(22)}" height="${f(20)}" rx="2"/><path ${a} d="M${f(13)} ${f(21)}H${f(31)}Q${f(44)} ${f(26)} ${f(44)} ${f(40)}V${f(112)}Q${f(44)} ${f(118)} ${f(38)} ${f(118)}H${f(6)}Q0 ${f(118)} 0 ${f(112)}V${f(40)}Q0 ${f(26)} ${f(13)} ${f(21)}Z"/>${shine(8, 46, 56)}` };
   }
 }
-export function bagSvg(rows) {
-  const W = 340, H = 236, inW = 292, inH = 168;
-  const list = rows.filter((r) => r.code === 'ok' && r.it.kind !== 'battery').map((r) => ({ ...bottle(r.it.pour ? 'etc' : r.it.type, container(r.it)) })).sort((a, b) => b.h - a.h);
-  let lines = [], k = 1;
-  for (; k > 0.15; k -= 0.04) { // 줄바꿈하면서 가방 안에 들어갈 때까지 줄인다
+const BAT = { w: 70, h: 38, d: '<rect fill="#33423d" width="64" height="38" rx="5"/><rect fill="#33423d" x="65" y="12" width="5" height="14"/><path d="M36 8L26 21h9l-3 10 11-14h-9z" fill="#f3c14b"/>' };
+const shape = (it) => it.kind === 'battery' ? BAT : it.kind === 'powder' ? bottle('cream', Math.min(it.g, 600)) : bottle(it.type, container(it));
+const amount = (it) => it.kind === 'battery' ? `${it.wh}Wh` : it.kind === 'powder' ? `${it.g}g` : `${container(it)}ml`;
+
+// 상자 안에 줄을 바꿔 가며 들어갈 때까지 줄여 담는다. 바닥 가운데 정렬
+function pack(list, x0, bottom, inW, inH, max = 1, gap = 8) {
+  const src = list.map((e) => ({ ...e, ...shape(e.r.it) })).sort((a, b) => b.h - a.h);
+  let lines = [], k = max;
+  for (; k > 0.12; k -= 0.03) {
     lines = [[]]; let x = 0;
-    for (const b of list) { const w = b.w * k + 8; if (x + w > inW + 8) { lines.push([]); x = 0; } lines.at(-1).push(b); x += w; }
-    if (lines.reduce((s, l) => s + (l[0] ? l[0].h * k + 8 : 0), 0) <= inH + 8) break;
+    for (const b of src) { const w = b.w * k + gap; if (x + w > inW + gap && x) { lines.push([]); x = 0; } lines.at(-1).push(b); x += w; }
+    if (lines.reduce((t, l) => t + (l[0] ? l[0].h * k + gap : 0), 0) <= inH + gap && Math.max(0, ...src.map((b) => b.w * k)) <= inW) break;
   }
-  let y = H - 18, g = '';
+  const out = []; let y = bottom;
   for (const l of lines) {
-    const w = l.reduce((s, b) => s + b.w * k + 8, -8); let x = (W - w) / 2;
-    for (const b of l) { g += `<g transform="translate(${x.toFixed(1)} ${(y - b.h * k).toFixed(1)}) scale(${k.toFixed(2)})">${b.d}</g>`; x += b.w * k + 8; }
-    y -= (l[0]?.h || 0) * k + 8;
+    const w = l.reduce((t, b) => t + b.w * k + gap, -gap); let x = x0 + (inW - w) / 2;
+    for (const b of l) { out.push({ ...b, k, x, y: y - b.h * k }); x += b.w * k + gap; }
+    y -= (l[0]?.h || 0) * k + gap;
   }
-  return `<svg class="bag" viewBox="0 0 ${W} ${H}" role="img" aria-label="1L 지퍼백 안에 액체류 ${list.length}개"><path class="film" d="M14 12H326V218Q326 228 316 228H24Q14 228 14 218Z"/><path class="zip" d="M14 26H326M14 32H326"/><rect class="tab" x="286" y="22" width="22" height="14" rx="3"/>${g}${list.length ? '' : `<text x="170" y="136" text-anchor="middle">아래 순위에서 제품을 담아 보세요</text>`}</svg>`;
+  return out;
+}
+const put = (p) => `<g transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${p.k.toFixed(2)})">${p.d}</g>`;
+const film = (x, y, w, h, open) => `<path d="M${x} ${y}H${x + w}V${y + h - 12}Q${x + w} ${y + h} ${x + w - 12} ${y + h}H${x + 12}Q${x} ${y + h} ${x} ${y + h - 12}Z" fill="#f3f8fa" fill-opacity=".6" stroke="#7f949c" stroke-width="1.6"/><path d="M${x + 16} ${y + 44}V${y + h - 26}M${x + w - 14} ${y + 60}V${y + h - 60}" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M${x} ${y + 14}H${x + w}M${x} ${y + 20}H${x + w}" stroke="${open ? '#b0261c' : '#1d4f91'}" stroke-width="2" ${open ? 'stroke-dasharray="7 5"' : ''} fill="none"/><rect x="${open ? x + w / 2 : x + w - 36}" y="${y + 9}" width="24" height="16" rx="3" fill="${open ? '#b0261c' : '#1d4f91'}"/>`;
+export function bagSvg(rows) {
+  const W = 340, H = 236; const list = rows.filter((x) => x.code === 'ok').map((x) => ({ r: x }));
+  return `<svg class="bag" viewBox="0 0 ${W} ${H}" role="img" aria-label="1L 지퍼백 안에 액체류 ${list.length}개">${film(14, 12, 312, 216)}${pack(list, 26, 218, 288, 168).map(put).join('')}${list.length ? '' : '<text x="170" y="136" text-anchor="middle" font-size="15" fill="#4c5a55">지퍼백에 담을 액체가 없어요</text>'}</svg>`;
+}
+
+// ---- 첫 화면: 검색대에서 나온 제품이 지퍼백과 부칠 가방으로 나뉘어 담긴다 ----
+const OUT = ['over', 'checked', 'pow-no']; const NO = ['bat-no', 'bat-many'];
+export function stageSvg(st, j) {
+  const dom = st.trip === 'dom'; const from = st.anim ?? Infinity;
+  const all = j.rows.map((x, i) => ({ r: x, i }));
+  const bag = all.filter((e) => e.r.code === 'ok'), out = all.filter((e) => OUT.includes(e.r.code)), hand = all.filter((e) => !['ok', ...OUT].includes(e.r.code));
+  const H = hand.length ? 398 : 318; const order = new Map(all.filter((e) => e.i >= from).map((e, t) => [e.i, t]));
+  const cell = (p, cls) => {
+    const w = p.w * p.k, h = p.h * p.k, cx = p.x + w / 2, cy = p.y + h / 2; const bad = p.r.code === 'over' || p.r.code === 'pow-no' || NO.includes(p.r.code);
+    const run = order.has(p.i) ? ` run ${cls}` : ''; const text = amount(p.r.it);
+    return `<g class="it${run}" style="--x:${(52 - cx).toFixed(0)}px;--y:${(30 - cy).toFixed(0)}px;--mx:${(124 - cx).toFixed(0)}px;--my:${(64 - cy).toFixed(0)}px;--t:${Math.min(order.get(p.i) ?? 0, 14)}">${put(p)}${w >= 25 && h > 34 ? `<text x="${cx.toFixed(1)}" y="${(p.y + h * 0.72).toFixed(1)}" text-anchor="middle" class="ml">${text}</text>` : ''}${bad ? `<g transform="translate(${(p.x + w - 11).toFixed(1)} ${(p.y - 7).toFixed(1)})"><path d="M6 0h10l6 6v10l-6 6H6l-6-6V6z" fill="#b0261c" stroke="#fff" stroke-width="1.5"/><path d="M7 7l8 8M15 7l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></g>` : ''}</g>`;
+  };
+  const say = `${dom ? '기내 가방' : '1L 지퍼백'}에 ${bag.length}개, 부칠 가방에 ${out.length}개${hand.length ? `, 따로 들기 ${hand.length}개` : ''}`;
+  return `<svg class="stage" viewBox="0 0 360 ${H}" role="img" aria-label="${say}"><rect width="360" height="${H}" fill="#fff"/>
+<rect width="360" height="34" fill="#dfe5e3"/><path d="M0 34H360" stroke="#33423d" stroke-width="4"/><rect x="0" width="104" height="34" fill="#24312d"/><path d="M14 6V34M30 6V34M46 6V34M62 6V34M78 6V34" stroke="#53655f" stroke-width="11"/><rect x="98" width="7" height="34" fill="#1d4f91"/><text x="118" y="22" class="lb">보안검색대</text>
+<path d="M286 96V74Q286 66 294 66H312Q320 66 320 74V96" fill="none" stroke="#33423d" stroke-width="6"/><rect x="250" y="94" width="104" height="184" rx="12" fill="#e4d9c6" stroke="#6f5c3a" stroke-width="1.8"/><path d="M264 104V268M340 104V268" stroke="#cdbd9f" stroke-width="3"/><rect x="266" y="278" width="14" height="8" rx="3" fill="#33423d"/><rect x="324" y="278" width="14" height="8" rx="3" fill="#33423d"/>
+<path d="M318 82l22 -14" stroke="#a65408" stroke-width="1.6"/><g transform="translate(330 44) rotate(14)"><path d="M0 6L6 0H20V32H0Z" fill="#f2a65a" stroke="#a65408" stroke-width="1.4"/><circle cx="10" cy="6" r="2.4" fill="#fff" stroke="#a65408"/><path d="M5 14v12M8 14v12M11.500 14v12M15 14v12" stroke="#15211e" stroke-width="1.600"/></g>
+${pack(out, 258, 268, 88, 156, 0.78, 5).map((p) => cell(p, 'hop')).join('')}
+${dom ? `<path d="M10 62Q10 50 22 50H226Q238 50 238 62V274Q238 284 226 284H22Q10 284 10 274Z" fill="#eef3f0" stroke="#17653f" stroke-width="2"/><path d="M96 50V42H152V50" fill="none" stroke="#17653f" stroke-width="4"/>` : film(10, 50, 228, 236, j.overflow)}${pack(bag, 24, 276, 200, 192, 1.05, 7).map((p) => cell(p, 'fly')).join('')}
+${bag.length ? '' : `<text x="124" y="180" text-anchor="middle" class="lb">${all.length ? '지퍼백은 비어 있어요' : '아래에서 제품을 담아 보세요'}</text>`}
+<text x="124" y="306" text-anchor="middle" class="cap">${dom ? '기내 가방' : j.overflow ? '지퍼가 안 닫혀요' : '1L 지퍼백'} ${bag.length}개</text><text x="302" y="306" text-anchor="middle" class="cap">부칠 가방 ${out.length}개</text>
+${hand.length ? `<path d="M8 356H352L344 386Q343 390 338 390H22Q17 390 16 386Z" fill="#c3ccc9" stroke="#6d7b76" stroke-width="1.6"/><path d="M6 354H354" stroke="#8b9994" stroke-width="5" stroke-linecap="round"/><text x="124" y="378" class="lb">${hand.length === 1 ? `${NO.includes(hand[0].r.code) ? '두고 가기' : '따로 들기'}: ${esc(label(hand[0].r.it).slice(0, 10))}${hand[0].r.it.kind === 'battery' ? '' : ` ${amount(hand[0].r.it)}`}` : `따로 들고 타기 ${hand.length}개`}</text>${pack(hand, 20, 374, 92, 54, 0.6, 5).map((p) => cell(p, 'fly')).join('')}` : ''}</svg>`;
 }
 
 // ---- 첫 화면 바로 확인 ----
@@ -61,38 +109,28 @@ export function quickView(r, trip, week) {
   const head = r.ml ? `<p class="qa"><b class="${ok(r.ml) ? 'safe' : 'held'}">${r.ml}ml 용기는 ${free ? '국내선에서 괜찮아요.' : ok(r.ml) ? '들고 탈 수 있어요.' : '걸려요.'}</b> ${free ? '용량 제한이 없어요.' : ok(r.ml) ? '1L 지퍼백에 담아 주세요.' : '조금만 남아 있어도 안 돼요.'}</p>${r.hits.length ? '' : btn('qadd', '파우치에 담기', `data-name="${esc(r.name || '내 제품')}" data-ml="${r.ml}"`)}` : '';
   const rows = r.hits.map(({ item: x, cat }) => { const s = x.sizes || [];
     const sum = s.length && !free ? (s.every((v) => !ok(v.ml)) ? '<small class="held">확인된 용량이 모두 걸려요.</small>' : s.every((v) => ok(v.ml)) ? '<small class="safe">확인된 용량은 모두 괜찮아요.</small>' : '<small>용량에 따라 달라요. 작은 걸로 챙기세요.</small>') : '';
-    return `<li><b>${ext(itemUrl(x), esc(x.name))}</b><small>${catById(cat).label} ${x.rank}위 · 측정 주: ${week} 주차 · GenRank.com</small>${sum}${s.length ? s.map((v) => `<button type="button" class="chip ${ok(v.ml) ? 'go' : 'big'}" data-act="add" data-cat="${cat}" data-id="${x.id}" data-ml="${v.ml}" aria-label="${esc(x.name)} ${v.ml}ml ${ok(v.ml) ? '통과' : '걸림'}, 담기">${v.ml}ml ${ok(v.ml) ? '통과' : '걸림'}</button>`).join('') : r.ml ? `<button type="button" class="chip ${ok(r.ml) ? 'go' : 'big'}" data-act="add" data-cat="${cat}" data-id="${x.id}" data-ml="${r.ml}" aria-label="${esc(x.name)} ${r.ml}ml 담기">${r.ml}ml ${ok(r.ml) ? '통과' : '걸림'}</button>` : '<small>용량을 확인하지 못했어요. 라벨의 ml를 같이 적어 주세요.</small>'}</li>`; }).join('');
+    return `<li><b>${ext(itemUrl(x), esc(x.name))}</b><small>${api()} ${catById(cat).label} ${x.rank}위 · 측정 주: ${week} 주차</small>${sum}${s.length ? `<small>${s.every(fromApi) ? api() : own()} 용량 ${[...new Map(s.map((v) => [v.src, v])).values()].map((v) => ext(v.url, esc(v.src))).join(', ')}</small>` : ''}${s.length ? s.map((v) => `<button type="button" class="chip ${ok(v.ml) ? 'go' : 'big'}" data-act="add" data-cat="${cat}" data-id="${x.id}" data-ml="${v.ml}" aria-label="${esc(x.name)} ${v.ml}ml ${ok(v.ml) ? '통과' : '걸림'}, 담기">${v.ml}ml ${ok(v.ml) ? '통과' : '걸림'}</button>`).join('') : r.ml ? `<button type="button" class="chip ${ok(r.ml) ? 'go' : 'big'}" data-act="add" data-cat="${cat}" data-id="${x.id}" data-ml="${r.ml}" aria-label="${esc(x.name)} ${r.ml}ml 담기">${r.ml}ml ${ok(r.ml) ? '통과' : '걸림'}</button>` : '<small><b class="unk">용량 확인 필요</b> 라벨의 ml를 같이 적어 주세요. 예: 토너 120ml</small>'}</li>`; }).join('');
   return `${head}${rows ? `<ul class="qhits">${rows}</ul>` : ''}${r.more ? `<p class="hint">비슷한 제품이 ${r.more}개 더 있어요. 이름을 더 적으면 좁혀져요.</p>` : ''}`;
 }
 
-// ---- 맹점: AI 답변에 기내 반입 이야기가 있었나 ----
-const zeroTypes = (s) => { const z = s.rows.filter((r) => r.pass === 0); return z.length ? { name: z.map((r) => TYPE_LABEL[r.type]).join('·'), n: z.reduce((a, r) => a + r.n, 0), pass: 0 } : { name: TYPE_LABEL[s.rows[0].type], n: s.rows[0].n, pass: s.rows[0].pass }; };
-function factZero(data) { const s = typeStats(data); if (!s.n) return '용량은 직접 확인해야 해요.'; const w = zeroTypes(s); return `<a href="#stats">${w.name} ${w.n}개 중 어떤 용량을 사도 통과하는 건 ${w.pass}개</a>예요.`; }
+// ---- 발견: 위로 추천될수록 100ml를 넘나 ----
+const zeroTypes = (s) => { const z = s.rows.filter((x) => x.pass === 0); return z.length ? { name: z.map((x) => TYPE_LABEL[x.type]).join('·'), n: z.reduce((a, x) => a + x.n, 0), pass: 0 } : { name: TYPE_LABEL[s.rows[0].type], n: s.rows[0].n, pass: s.rows[0].pass }; };
 export function factView(data) {
-  const a = data.answers; if (!a?.n) return '';
-  const cell = (on) => `<i class="${on ? 'has' : ''}"></i>`;
-  return `<p class="k">AI의 화장품 추천 답변 ${a.n}개 중</p><p class="zero"><b>${a.carry}</b><span>기내 반입을 말한<br>답변의 수</span></p>
-<div class="cells" role="img" aria-label="답변 ${a.n}개 중 용량을 적은 답변 ${a.size}개, 용량도 없는 답변 ${a.n - a.size}개">${Array.from({ length: a.n }, (_, i) => cell(i < a.size)).join('')}</div>
-<p class="legend">그런데 추천 제품 ${scope(data).n}개 중 <b>${scope(data).liquid}개가 100ml 규정 대상</b>이고, ${factZero(data)}</p>
-<p class="legend sm">GenRank API의 답변 원문과 순위로 매주 다시 계산해요. 측정 주: ${a.week} 주차 · ${ext('https://www.genrank.com', 'GenRank.com')}</p><details><summary>어떻게 셌나요?</summary><p>측정 주 ${a.week} 주차에 GenRank.com이 모은 답변을 직접 셌어요. GenRank 공식 지표는 아니에요.</p><p>${a.n}개 중 ${a.n - a.size}개는 용량(ml)도 안 적었어요. 위에서 밝은 칸이 용량을 적은 답변이에요.</p><p>질문: ${a.categories.map((c) => `“${esc(c.question)}”`).join(', ')}</p><p>여행용으로 물은 질문이 아니라서 AI의 잘못이라는 뜻은 아니에요. 추천만 보고 짐을 싸면 이 정보를 놓치기 쉽다는 뜻이에요. 링크 주소를 뺀 글에서 ${a.words.map((w) => `‘${w}’`).join(', ')} 중 하나가 있는지와 ml 표기가 있는지를 봤어요.</p><p>${ext('https://www.genrank.com', 'Source: GenRank.com')}</p></details>`;
+  const t = topFinding(data); if (!t) return '';
+  const a = pct(t.top.over, t.top.n), b = pct(t.rest.over, t.rest.n); const more = t.rest.n >= 5 && a > b; const s = typeStats(data); const z = zeroTypes(s);
+  const row = (name, v, p) => `<li><span>${name}</span><div><i style="width:${Math.max(p, 2)}%"></i></div><b>${p}%</b><small>${v.n}개 중 ${v.over}개</small></li>`;
+  return `<h2>AI가 추천한 ${t.label} 상위 10위, ${t.top.n}개 중 ${t.top.over}개는 100ml 넘는 용량이 있어요</h2><p>${more ? `11위 아래(${b}%)보다 <b>위로 추천될수록 더 걸려요.</b> ` : ''}이름만 보고 면세점이나 매장에서 큰 용량을 집으면 검색대에서 못 들고 타요.</p>
+<ul class="rate">${row('1~10위', t.top, a)}${row('11위부터', t.rest, b)}</ul>
+<p>${z.name}는 용량을 확인한 ${z.n}개 중 <b>어떤 용량을 사도 통과하는 게 ${z.pass}개</b>예요.</p>
+<dl class="how"><dt>계산식</dt><dd>100ml 넘는 용량으로도 파는 제품 ÷ 용량이 확인된 제품</dd><dt>표본</dt><dd>${t.label} 순위 ${t.top.n + t.rest.n + t.top.unknown + t.rest.unknown}개 중 확인 ${t.top.n + t.rest.n}개</dd><dt>용량 미확인</dt><dd>${t.top.unknown + t.rest.unknown}개는 비율에 넣지 않았어요 (상위 10위 안 ${t.top.unknown}개)</dd><dt>측정 주</dt><dd>${data.week} 주차</dd><dt>자료</dt><dd>${api('GenRank API')} 순위 ${ext('https://www.genrank.com', 'GenRank.com')}<br>${own()} 용량, ${data.sizesCheckedAt} 확인</dd></dl><p class="hint">표본이 작아 경향으로만 봐 주세요. 순위는 매주 새로 받아 다시 계산해요.</p>`;
 }
 
-// ---- 검색대 벨트 ----
-const BADGE = { ok: ['pass', '통과'], checked: ['chk', '위탁'], over: ['held', '걸림'], 'bat-ok': ['pass', '휴대'], 'bat-ask': ['ask', '승인'], 'bat-no': ['held', '불가'], 'bat-many': ['held', '초과'] };
-export function beltView(st, rows) {
-  const n = rows.length; const from = st.anim ?? n;
-  const cells = rows.map((r, i) => {
-    const [c, t] = BADGE[r.code]; const bat = r.it.kind === 'battery';
-    const b = bat ? { w: 70, h: 38, d: '<rect class="b" width="64" height="38" rx="5"/><rect class="b" x="65" y="12" width="5" height="14"/>' } : bottle(r.it.pour ? 'etc' : r.it.type, container(r.it));
-    const k = Math.min(0.78, 88 / b.h, 58 / b.w);
-    return `<li class="${c}${i >= from ? ' run' : ''}" style="--d:${n - i};--t:${Math.min(i - from, 12)}"><svg viewBox="0 0 62 92" aria-hidden="true"><g transform="translate(${((62 - b.w * k) / 2).toFixed(1)} ${(91 - b.h * k).toFixed(1)}) scale(${k.toFixed(2)})">${b.d}</g></svg><span class="tag">${t}</span><small>${bat ? `${r.it.wh}Wh` : `${container(r.it)}ml`}</small><span class="sr">${esc(label(r.it))}</span></li>`;
-  }).reverse().join('');
-  return `<div class="lane"><div class="gate" aria-hidden="true"><i></i><i></i><i></i><i></i></div><ul tabindex="0" aria-label="검색대를 지난 제품">${cells}</ul></div>`;
-}
-
+// ---- 판정 이름표 ----
+const BADGE = { ok: ['pass', '통과'], checked: ['chk', '위탁'], over: ['held', '걸림'], 'bat-ok': ['pass', '휴대'], 'bat-ask': ['ask', '승인'], 'bat-no': ['held', '불가'], 'bat-many': ['held', '초과'], steb: ['seal', '밀봉'], 'pow-ok': ['pass', '휴대'], 'pow-ask': ['ask', '확인'], 'pow-no': ['held', '걸림'] };
 // ---- AI가 놓친 위험 제품 ----
+const moved = (x) => (x.prev == null ? '' : ` · ${move(x).text}`);
 export function riskRows(list, week, live) {
-  return list.map((r) => `<li><div><b>${esc(r.item.name)}</b><small>${catById(r.cat).label} ${r.item.rank}위 · ${move(r.item).text}<br>측정 주: ${week} 주차 · ${ext(itemUrl(r.item), 'GenRank')}</small><p><span class="held">${r.big.map((s) => `${s.ml}ml`).join(', ')}는 걸려요.</span> ${r.safe ? `<span class="safe">${r.safe.ml}ml를 사면 돼요.</span>` : '확인된 100ml 이하 용량이 없어요. 덜거나 부치세요.'}</p><small>용량 출처 ${[...new Map([...r.big, ...(r.safe ? [r.safe] : [])].map((s) => [s.src, s])).values()].map((s) => ext(s.url, esc(s.src))).join(', ')}</small></div>${live ? btn('add', '검색대로', `data-cat="${r.cat}" data-id="${r.item.id}" data-ml="${r.big[0].ml}" aria-label="${esc(r.item.name)} ${r.big[0].ml}ml 검색대에 올리기"`) : ''}</li>`).join('');
+  return list.map((r) => `<li><div><b>${esc(r.item.name)}</b><small>${api()} ${catById(r.cat).label} ${r.item.rank}위${moved(r.item)}<br>측정 주: ${week} 주차 · ${ext(itemUrl(r.item), 'GenRank')}</small><p><span class="held">${r.big.map((s) => `${s.ml}ml`).join(', ')}는 걸려요.</span> ${r.safe ? `<span class="safe">${r.safe.ml}ml를 사면 돼요.</span>` : '확인된 100ml 이하 용량이 없어요. 덜거나 부치세요.'}</p><small>${r.big.every(fromApi) ? api() : own()} 용량 ${[...new Map([...r.big, ...(r.safe ? [r.safe] : [])].map((s) => [s.src, s])).values()].map((s) => ext(s.url, esc(s.src))).join(', ')}</small></div>${live ? btn('add', '검색대로', `data-cat="${r.cat}" data-id="${r.item.id}" data-ml="${r.big[0].ml}" aria-label="${esc(r.item.name)} ${r.big[0].ml}ml 검색대에 올리기"`) : ''}</li>`).join('');
 }
 function weekly(l) {
   const by = (c) => l.filter((r) => move(r.item).code === c); const nu = by('new');
@@ -100,7 +138,7 @@ function weekly(l) {
 }
 export function riskView(data) {
   const l = riskList(data); if (!l.length) return ''; const none = l.filter((r) => !r.safe).length;
-  return `<h2>AI가 이름만 알려 준 위험 제품 ${l.length}개</h2><p>추천 순위에 있지만 100ml를 넘는 용량으로도 팔려요. ${none}개는 100ml 이하 용량을 찾지 못했어요.</p>${weekly(l)}<ol class="risk">${riskRows(l.slice(0, 3), data.week, true)}</ol>${l.length > 3 ? `<details class="more"><summary>나머지 ${l.length - 3}개 보기</summary><ol class="risk">${riskRows(l.slice(3), data.week, true)}</ol></details>` : ''}`;
+  return `<h2>AI가 이름만 알려 준 위험 제품 ${l.length}개</h2><p>추천 순위에 있지만 100ml를 넘는 용량으로도 팔려요. ${none}개는 100ml 이하 용량을 찾지 못했어요.</p>${hasPrev(data) ? weekly(l) : ''}<ol class="risk">${riskRows(l.slice(0, 3), data.week, true)}</ol>${l.length > 3 ? `<details class="more"><summary>나머지 ${l.length - 3}개 보기</summary><ol class="risk">${riskRows(l.slice(3), data.week, true)}</ol></details>` : ''}`;
 }
 
 // ---- 순위를 통째로 검색대에 ----
@@ -109,39 +147,84 @@ export function statsView(data) {
   const seg = (n, t, c, name) => (n ? `<i class="${c}" style="flex:${n}">${n}<span class="sr">개 ${name}</span></i>` : '');
   return `<h2>${w.name} ${w.n}개 중 어떤 용량을 사도 통과하는 건 ${w.pass}개</h2><p>AI 추천 순위에서 용량이 확인된 ${s.n}개를 통째로 검색대에 올려 봤어요. ${s.mixed}개는 <b>같은 이름인데 어떤 용량을 사느냐에 따라</b> 결과가 갈려요.</p>
 <ul class="stats">${s.rows.map((r) => `<li><b>${TYPE_LABEL[r.type]}</b><div>${seg(r.pass, r.n, 'p', '모든 용량 통과')}${seg(r.mixed, r.n, 'm', '용량에 따라 다름')}${seg(r.held, r.n, 'h', '모든 용량 걸림')}</div></li>`).join('')}</ul>
-<p class="keys"><span class="p">모든 용량 통과</span><span class="m">용량에 따라 다름</span><span class="h">모든 용량 걸림</span></p><p class="hint">추천 제품 ${scope(data).n}개 중 용량을 확인한 ${s.n}개만 센 결과라 전체 순위의 비율은 아니에요. 측정 주: ${data.week} 주차 · 용량 확인일: ${data.sizesCheckedAt} · 순위 출처 ${ext('https://www.genrank.com', 'GenRank.com')}</p>`;
+<p class="keys"><span class="p">모든 용량 통과</span><span class="m">용량에 따라 다름</span><span class="h">모든 용량 걸림</span></p><p class="hint">추천 제품 ${scope(data).n}개 중 용량을 확인한 ${s.n}개만 센 결과라 전체 순위의 비율은 아니에요. 측정 주: ${data.week} 주차 · 용량 확인일: ${data.sizesCheckedAt} · 순위 출처 ${ext('https://www.genrank.com', 'GenRank.com')}</p>${riskIndexView(data)}`;
 }
 
 // ---- 결과 ----
-function headline(j, trip, n) {
+function headline(j, trip, n, back) {
   if (!n) return ['idle', '파우치가 비어 있어요', '챙길 제품을 담으면 바로 판정해요.'];
-  if (j.blocked.length) return ['no', `${n}개 중 ${j.blocked.length}개가 걸려요`, '아래에서 하나씩 해결해 보세요.'];
+  if (j.blocked.length) return ['no', `${back ? '오는 편은 ' : ''}${n}개 중 ${j.blocked.length}개가 걸려요`, `${label(j.blocked[0].it)}${j.blocked[0].it.kind === 'battery' ? '' : ` ${amount(j.blocked[0].it)}`}: ${REASON[j.blocked[0].code][1]}.${j.blocked.length > 1 ? ` 나머지 ${j.blocked.length - 1}개는 아래에 있어요.` : ''}`];
   if (j.overflow) return ['no', `지퍼백이 ${-j.left}ml 넘쳐요`, '용기는 다 괜찮은데 합치면 1L를 넘어요.'];
-  return ['ok', '모두 기준 안에 들어요', trip === 'dom' ? '국내선은 액체류 용량 제한이 없어요.' : '지퍼백 입구를 닫아 검색대에 따로 꺼내 주세요.'];
+  if (j.rows.some((r) => r.code === 'pow-ask')) return ['ask', '가루 성분을 확인하세요', '소금, 탤크 같은 무기 가루는 합쳐서 350ml 이상이면 못 들고 타요. 커피, 분유, 단백질 같은 유기 가루는 괜찮아요.'];
+  if (j.rows.some((r) => r.code === 'bat-ask')) return ['ask', '보조배터리 승인이 필요해요', '100Wh를 넘으면 항공사에 미리 승인을 받아야 들고 탈 수 있어요. 나머지는 기준 안이에요.'];
+  return ['ok', back ? '오는 편도 모두 기준 안이에요' : '모두 기준 안에 들어요', trip === 'dom' ? '국내선은 액체류 용량 제한이 없어요.' : '지퍼백 입구를 닫아 검색대에 따로 꺼내 주세요.'];
 }
+const DEMO = { rank: '이번 주 순위에서 분야마다 가장 위 제품을 하나씩 담은 예시예요. 스킨케어는 토너로 골랐어요.', full: '순위 위에서부터 100ml 이하만 욕심껏 담은 예시예요.', back: '시내에서 토너와 향수, 공항 면세점에서 위스키를 산 오는 편 예시예요.' };
+export function stageView(st) {
+  const { trip } = st; const back = st.leg === 'back'; const items = legItems(st); const j = judgeAll(items, trip); const [tone, h, sub] = headline(j, trip, items.length, back);
+  const w = Math.min(100, (j.bag / LIMIT.bag) * 100); const near = !j.overflow && j.bag >= 800;
+  const gauge = trip === 'dom' ? '' : `<div class="gauge ${j.overflow ? 'full' : ''}"><div class="track" role="meter" aria-label="1L 지퍼백 사용량" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="${Math.min(1000, j.bag)}"><i style="width:${w}%"></i></div><p><b>${j.bag}ml</b> / 1,000ml <span>${j.overflow ? `${-j.left}ml 초과` : `${j.left}ml 남음`}</span></p>${near ? '<p class="hint">용기 모양 때문에 실제로는 다 안 들어갈 수 있어요.</p>' : ''}</div>`;
+  return `<div class="scan ${tone}">${stageSvg(st, j)}<div class="verdict" role="status"><h2>${icon({ no: 'no', ok: 'ok', ask: 'tri' }[tone] || 'drop')}<span>${h}</span></h2><p>${esc(sub)}</p></div>${gauge}</div>${st.demo ? `<p class="demo">${DEMO[st.demo] || DEMO.rank} ${btn('clear', '비우고 내 것 담기', '', 'text')}</p>` : ''}`;
+}
+const REASON = { ok: ['ok', '용기가 100ml 이하예요'], checked: ['case', '부치기로 했어요'], over: ['no', '용기가 100ml를 넘어요. 남은 양은 상관없어요'], 'bat-ok': ['ok', '100Wh 이하예요. 부치면 안 돼요'], 'bat-ask': ['tri', '100Wh를 넘어 항공사 승인이 필요해요'], 'bat-no': ['no', '160Wh를 넘어요'], 'bat-many': ['no', '1인당 2개까지예요'], steb: ['ok', '공항 면세점 밀봉 봉투라 크기를 안 봐요'], 'pow-ok': ['ok', '가루 제한에 안 걸려요'], 'pow-ask': ['tri', '무기 가루면 350ml 미만만 돼요'], 'pow-no': ['no', '미국행은 350ml 이상 가루를 못 들고 타요'] };
 export function resultView(st, data) {
-  const { items, trip } = st; const j = judgeAll(items, trip); const [tone, h, sub] = headline(j, trip, items.length);
-  const pct = Math.min(100, (j.bag / LIMIT.bag) * 100);
-  const near = !j.overflow && j.bag >= 800;
-  const gauge = trip === 'dom' ? '' : `<div class="gauge ${j.overflow ? 'full' : ''}"><div class="track" role="meter" aria-label="1L 지퍼백 사용량" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="${Math.min(1000, j.bag)}"><i style="width:${pct}%"></i></div><p><b>${j.bag}ml</b> / 1,000ml <span>${j.overflow ? `${-j.left}ml 초과` : `${j.left}ml 남음`}</span></p>${near ? '<p class="hint">용기 모양 때문에 실제로는 다 안 들어갈 수 있어요. 한두 개는 줄이는 편이 안전해요.</p>' : ''}</div>`;
-  return `${st.demo ? `<p class="demo">예시 파우치예요. 이번 주 순위에서 골랐어요. ${btn('clear', '비우고 내 것 담기', '', 'text')}</p>` : ''}
-<div class="scan ${tone}">${beltView(st, j.rows)}<div class="verdict" role="status"><h2>${icon(tone === 'no' ? 'stop' : tone === 'ok' ? 'check' : 'drop')}${h}</h2><p>${sub}</p></div>${gauge}${trip === 'dom' || !j.bag ? '' : `<div class="belt">${bagSvg(j.rows)}</div>`}${items.length ? `<div class="again">${btn('scan', `${icon('retry')}검색대 다시 지나기`, '', 'text')}</div>` : ''}</div>
-${j.overflow ? overflowFix(j) : ''}${j.blocked.length ? `<ul class="fixes">${j.rows.map((r, i) => fixCard(r, i, st, data)).join('')}</ul>` : ''}`;
+  const { trip } = st; const items = legItems(st); const j = judgeAll(items, trip); if (!items.length) return '';
+  const sealed = j.rows.filter((x) => x.code === 'steb');
+  const why = [...j.rows].sort((a, b) => (REASON[b.code][0] === 'no') - (REASON[a.code][0] === 'no'));
+  const line = (x) => `<li class="${REASON[x.code][0]}">${icon(REASON[x.code][0])}<span><b>${esc(label(x.it))}</b> ${x.it.kind === 'battery' ? '' : amount(x.it)}<small>${x.code === 'ok' && trip === 'dom' ? '국내선은 용량 제한이 없어요' : REASON[x.code][1]}</small></span></li>`;
+  return `<h2>왜 이렇게 나왔나요?</h2><ul class="why-list">${why.slice(0, 5).map(line).join('')}</ul>${why.length > 5 ? `<details class="more"><summary>나머지 ${why.length - 5}개 보기</summary><ul class="why-list">${why.slice(5).map(line).join('')}</ul></details>` : ''}
+${sealed.length ? `<p class="seal-note">${icon('seal')}밀봉 면세품은 지퍼백과 따로 봐요. 도착할 때까지 뜯으면 안 돼요.${st.via ? ' <b>갈아타는 공항에서 다시 검사해요.</b> 영수증을 함께 보관하세요.' : ''}</p>` : ''}
+${j.blocked.length || j.overflow ? '<h2 class="next">지금 할 일</h2>' : ''}${j.overflow ? overflowFix(j, st, data, items) : ''}${j.blocked.length ? `<ul class="fixes">${j.rows.map((x, i) => fixCard(x, i, st, data, items)).join('')}</ul>` : ''}`;
 }
-function overflowFix(j) {
+
+// ---- 이 조합으로 싸세요: 고친 뒤의 완성본 ----
+const daysCtl = (st) => `<div class="days" role="group" aria-label="여행 일수"><span>여행 일수</span><button type="button" class="x" data-act="days" data-d="-1" aria-label="하루 줄이기" ${st.days <= DAYS.min ? 'disabled' : ''}>−</button><b aria-live="polite">${st.days}일</b><button type="button" class="x" data-act="days" data-d="1" aria-label="하루 늘리기" ${st.days >= DAYS.max ? 'disabled' : ''}>+</button></div>`;
+export function packView(st, data) {
+  const items = legItems(st); if (!items.length) return `<h2>이 조합으로 싸세요</h2><p>제품을 담으면 바로 들고 탈 수 있는 완성본을 만들어 드려요.</p><a class="btn main cta" href="#plan">순위로 파우치 짜기</a>`;
+  const p = planPack(items, st.trip, st.days, st.use); const j = judgeAll(p.items, st.trip); const n = p.ops.length;
+  const changed = new Map(p.ops.map((o) => [o.i, o]));
+  const li = (x, k) => { const i = p.kept[k], it = x.it, o = changed.get(i); const need = it.kind === 'liquid' ? needMl(it.type, st.days, st.use) : null; const hit = it.id && data.categories.find((c) => c.id === it.cat)?.items.find((q) => q.id === it.id);
+    return `<li${o ? ' class="chg"' : ''}><b>${esc(label(it))}</b><span>${it.kind === 'battery' ? '' : it.pour ? `${it.pour}ml 공병에 덜기` : amount(it)}</span><small>${hit ? `${api()} ${catById(it.cat).label} ${hit.rank}위 · ` : ''}${need !== null && it.place !== 'checked' && !it.air ? (container(it) >= need ? `${st.days}일에 ${need}ml면 충분해요` : `${st.days}일에 ${need}ml가 필요해 ${need - container(it)}ml 모자라요`) : it.place === 'checked' ? (o ? '부치는 걸로 바꿨어요' : '부치기') : it.air ? '뜯지 않고 들고 타기' : '몸에 지니기'}</small></li>`; };
+  const group = (t, codes, ic) => { const l = j.rows.map((x, k) => [x, k]).filter(([x]) => codes.includes(x.code)); return l.length ? `<h3>${icon(ic)}${t} ${l.length}개</h3><ul class="combo">${l.map(([x, k]) => li(x, k)).join('')}</ul>` : ''; };
+  const need = p.items.filter((x) => x.kind === 'liquid' && x.place !== 'checked' && !x.air).reduce((t, x) => t + Math.min(container(x), needMl(x.type, st.days, st.use) ?? container(x)), 0);
+  const gone = p.ops.filter((o) => o.op === 'del').map((o) => label(items[o.i]));
+  return `<div class="tagcard"><i class="hole" aria-hidden="true"></i><h2>이 조합으로 싸세요</h2><p>${n ? `<b>${n}가지만 바꾸면</b> 모두 들고 탈 수 있어요.` : '지금 담은 그대로 싸면 돼요.'}${st.trip === 'dom' ? '' : ` 지퍼백 ${j.bag}ml, ${j.left}ml 남아요.`}</p>
+${st.trip === 'dom' ? '' : bagSvg(j.rows)}${daysCtl(st)}
+${group(st.trip === 'dom' ? '기내 가방' : '1L 지퍼백', ['ok'], 'ok')}${group('부칠 가방', ['checked'], 'case')}${group('따로 들고 타기', ['steb', 'bat-ok', 'bat-ask', 'pow-ok', 'pow-ask'], 'battery')}${gone.length ? `<p class="hint">집에 두고 가기: ${gone.map(esc).join(', ')}</p>` : ''}
+${st.trip !== 'dom' && j.bag - need >= 100 ? `<p class="hint">${st.days}일치만 덜면 액체가 모두 ${need}ml로 줄어요.</p>` : ''}
+<div class="act">${n ? btn('plan', `${icon('swap')}이 조합으로 바꾸기`, '', 'btn main') : btn('card', `${icon('save')}완성본 이미지 저장`, '', 'btn main')}${btn('share', '링크 공유')}</div></div>`;
+}
+
+// ---- 순위대로 파우치 짜기 ----
+export function planView(st, data) {
+  const picks = composeByRank(data, st.days, st.slots, st.use); const got = picks.filter((x) => x.item); const sum = got.reduce((t, x) => t + x.size.ml, 0);
+  const skip = (x) => { if (!x.skipped.length) return ''; const o = x.skipped.filter((q) => q.why === 'over'), u = x.skipped.filter((q) => q.why === 'unknown'); return `<small>건너뜀: ${[o.length ? `${o.slice(0, 3).map((q) => `${q.item.rank}위`).join(', ')}${o.length > 3 ? ` 외 ${o.length - 3}개` : ''}는 100ml 초과만 확인` : '', u.length ? `${u.slice(0, 3).map((q) => `${q.item.rank}위`).join(', ')}${u.length > 3 ? ` 외 ${u.length - 3}개` : ''}는 용량 확인 필요` : ''].filter(Boolean).join(' · ')}</small>`; };
+  return `<h2>AI 추천 순위대로 파우치 짜기</h2><p>종류마다 1위부터 차례로 검색대에 올려, 처음 통과한 제품을 담아요. 순위가 높은 제품이 먼저 들어가요.</p>
+${daysCtl(st)}<div class="chips" role="group" aria-label="챙길 종류">${SLOTS.map((x) => `<button type="button" class="chip" data-act="slot" data-slot="${x}" aria-pressed="${st.slots.includes(x)}">${TYPE_LABEL[x]}</button>`).join('')}</div>
+<ol class="picks">${picks.map((x) => x.item ? `<li><span class="rk">${x.item.rank}위</span><div><b>${ext(itemUrl(x.item), esc(x.item.name))}</b><small>${api()} ${catById(x.cat).label} ${x.item.rank}위${moved(x.item)} · 측정 주: ${data.week} 주차</small><small>${sizeFrom(x.size, data)}</small><p><b>${x.size.ml}ml</b>, ${x.size.ml >= x.need ? `${st.days}일에 ${x.need}ml면 충분해요` : `${st.days}일에 ${x.need}ml가 필요해 모자라요`}</p>${skip(x)}</div></li>` : `<li class="none"><span class="rk">없음</span><div><b>${TYPE_LABEL[x.slot]}</b><p>순위 안에 100ml 이하로 확인된 제품이 없어요. 쓰던 걸 ${x.need}ml 덜어 가세요.</p>${skip(x)}</div></li>`).join('')}</ol>
+${got.length ? btn('compose', `이 ${got.length}개(${sum}ml)로 지퍼백 채우기`, '', 'btn main full') : '<p class="hint">챙길 종류를 하나 이상 골라 주세요.</p>'}
+<details class="more"><summary>하루 사용량 기준 보기, 바꾸기</summary><ul class="use">${SLOTS.map((x) => `<li><label>${TYPE_LABEL[x]}<span><input type="number" inputmode="decimal" min="0.1" max="50" step="0.1" data-use="${x}" value="${perDay(x, st.use)}"> ml/일</span></label><small>${USE[x].src ? `${USE[x].how}. ${USE[x].why}. 근거 ${ext(USE[x].url, USE[x].src)}` : `${USE[x].how}. 공식 기준이 없어 우리가 잡은 어림값이에요.`}</small></li>`).join('')}</ul></details>`;
+}
+export function eveView(st) {
+  if (!st.date) return '';
+  return `<h3>전날 할 일</h3><ul class="check">${eveTasks(legItems(st), st.trip, st.leg).map((t) => `<li><label><input type="checkbox" data-act="done" data-key="${t.key}" ${st.done?.includes(t.key) ? 'checked' : ''}><span><b>${esc(t.text)}</b></span></label></li>`).join('')}</ul>`;
+}
+function overflowFix(j, st, data, items) {
+  const small = (it) => alternatives(it, data, items.map((x) => x.id), 1, Math.max(1, container(it) - 1))[0];
   const big = j.rows.map((r, i) => ({ r, i })).filter((x) => x.r.code === 'ok').sort((a, b) => container(b.r.it) - container(a.r.it)).slice(0, 3);
-  return `<div class="fix"><h3>큰 것부터 빼 보세요</h3><p>위탁으로 옮기거나 30ml 용기에 덜면 자리가 생겨요.</p><div class="act">${btn('fit', `${icon('swap')}1L에 맞춰 자동 정리`, '', 'btn main')}</div>${big.map(({ r, i }) => `<div class="act wide"><span>${esc(label(r.it))} ${container(r.it)}ml</span>${btn('check', '위탁으로', `data-i="${i}"`)}${container(r.it) > 30 ? btn('pour', '30ml에 덜기', `data-i="${i}" data-ml="30"`) : ''}</div>`).join('')}</div>`;
+  return `<div class="fix"><h3>${-j.left}ml만 줄이면 돼요</h3><p>큰 것부터 작은 용량으로 바꾸거나, 덜거나, 부치세요.</p><div class="act">${btn('fit', `${icon('swap')}1L에 맞춰 자동 정리`, '', 'btn main')}</div>${big.map(({ r, i }) => { const s = small(r.it); return `<div class="act wide"><span>${esc(label(r.it))} ${container(r.it)}ml</span>${s ? btn('swap', `${icon('swap')}${s.item.id === r.it.id ? '작은 용량' : `${s.item.rank}위 ${esc(s.item.name)}`} ${s.size.ml}ml로`, `data-i="${i}" data-id="${s.item.id}" data-cat="${s.cat || r.it.cat}" data-ml="${s.size.ml}"`) : ''}${btn('check', '위탁으로', `data-i="${i}"`)}${container(r.it) > 30 ? btn('pour', '30ml에 덜기', `data-i="${i}" data-ml="30"`) : ''}</div>`; }).join('')}</div>`;
 }
-function fixCard(r, i, st, data) {
+function fixCard(r, i, st, data, items) {
   const { it, code } = r; const d = `data-i="${i}"`;
   if (code === 'bat-no') return `<li class="fix bad"><h3>${icon('battery')}${esc(label(it))}</h3><p><b>반입 불가.</b> 160Wh를 넘는 보조배터리는 들고 탈 수도, 부칠 수도 없어요.</p><div class="act">${btn('del', '빼기', d)}</div></li>`;
   if (code === 'bat-many') return `<li class="fix bad"><h3>${icon('battery')}${esc(label(it))}</h3><p><b>개수 초과.</b> 보조배터리는 1인당 2개까지예요. 위탁 수하물에도 넣을 수 없어요.</p><div class="act">${btn('del', '빼기', d)}</div></li>`;
+  if (code === 'pow-no') return `<li class="fix bad"><h3>${icon('stop')}${esc(it.name)} <em>${it.g}g</em></h3><p><b>기내에 못 들고 타요.</b> 미국행은 용기당 350ml 이상인 가루를 부쳐야 해요.</p><div class="act">${btn('check', `${icon('case')}위탁 수하물로`, d)}${btn('del', '빼기', d)}</div></li>`;
   if (code !== 'over') return '';
-  const alts = it.id ? alternatives(it, data, st.items.map((x) => x.id)) : [];
+  const alts = alternatives(it, data, items.map((x) => x.id));
   const catItem = it.id && data.categories.find((c) => c.id === it.cat)?.items.find((x) => x.id === it.id);
-  return `<li class="fix bad"><h3>${icon('stop')}${catItem ? ext(itemUrl(catItem), esc(it.name)) : esc(it.name)} <em>${it.ml}ml</em></h3><p><b>기내 반입 불가.</b> 용기가 100ml를 넘어요. 조금만 남아 있어도 걸려요.</p>${it.id && data.answers?.carry === 0 ? `<p class="miss"><b>AI 답변에 없던 한 줄</b>“${it.ml}ml라서 국제선 기내에는 못 들고 타요.”</p>` : ''}
+  return `<li class="fix bad"><h3>${icon('stop')}${catItem ? ext(itemUrl(catItem), esc(it.name)) : esc(it.name)} <em>${it.ml}ml</em></h3><p><b>기내 반입 불가.</b> 용기가 100ml를 넘어요. ${st.leg === 'back' && !it.id ? '공항 면세점에서 사면 밀봉해 주니 괜찮아요.' : '조금만 남아 있어도 걸려요.'}</p>${it.id && data.answers?.carry === 0 ? `<p class="miss"><b>AI 답변에 없던 한 줄</b>“${it.ml}ml라서 국제선 기내에는 못 들고 타요.”</p>` : ''}
 <div class="act">${btn('check', `${icon('case')}위탁 수하물로`, d)}${btn('pour', `${icon('drop')}100ml 용기에 덜기`, `${d} data-ml="100"`)}</div>
-${alts.length ? `<h4>같은 종류로 바꾸기</h4>${alts.map((a) => `<div class="alt"><div><span class="why">${a.why}</span><b>${a.item.rank}위 ${esc(a.item.name)}</b><small>${a.size.ml}ml · 용량 출처 ${ext(a.size.url, esc(a.size.src))}<br>측정 주: ${data.week} 주차 · ${ext(itemUrl(a.item), 'GenRank')}</small></div>${btn('swap', `${icon('swap')}바꾸기`, `${d} data-id="${a.item.id}" data-ml="${a.size.ml}"`)}</div>`).join('')}` : catItem ? `<p class="hint">순위 안에 용량이 확인된 100ml 이하 ${TYPE_LABEL[it.type]}가 없어요. 덜어 가거나 부치는 방법을 추천해요.</p>` : ''}<div class="act">${btn('ask', `${icon('ask')}AI에게 다시 물을 질문 복사`, d)}</div></li>`;
+${alts.length ? `<h4>${st.leg === 'back' ? '살 때 이걸로 고르기' : '같은 종류로 바꾸기'}</h4>${alts.map((a) => `<div class="alt"><div><span class="why">${a.why}</span><b>${a.item.rank}위 ${esc(a.item.name)}</b><small>${api()} ${ext(itemUrl(a.item), `${a.item.rank}위`)} · 측정 주: ${data.week} 주차</small><small>${a.size.ml}ml ${sizeFrom(a.size, data)}</small></div>${btn('swap', `${icon('swap')}바꾸기`, `${d} data-id="${a.item.id}" data-cat="${a.cat || it.cat}" data-ml="${a.size.ml}"`)}</div>`).join('')}` : catItem ? `<p class="hint">순위 안에 용량이 확인된 100ml 이하 ${TYPE_LABEL[it.type]}가 없어요. 덜어 가거나 부치는 방법을 추천해요.</p>` : ''}<div class="act">${btn('ask', `${icon('ask')}AI에게 다시 물을 질문 복사`, d)}</div></li>`;
 }
 
 // ---- 순위 목록 ----
@@ -149,14 +232,15 @@ export function tabsView(st) {
   return CATS.map((c) => `<a href="?cat=${c.id}" data-act="cat" data-cat="${c.id}" ${!st.q && st.cat === c.id ? 'aria-current="page"' : ''}>${c.label}</a>`).join('');
 }
 const CHIPS = [30, 50, 100, 150, 200];
-function card(x, c, st, week) {
-  const inBag = st.items.some((i) => i.id === x.id);
+function card(x, c, st, data) {
+  const week = data.week;
+  const inBag = legItems(st).some((i) => i.id === x.id);
   const known = x.sizes?.length;
-  const chip = (ml) => `<button type="button" class="chip ${st.trip === 'intl' && ml > 100 ? 'big' : ''}" data-act="add" data-cat="${c.id}" data-id="${x.id}" data-ml="${ml}" aria-label="${esc(x.name)} ${ml}ml 담기">${ml}ml</button>`;
+  const chip = (ml) => `<button type="button" class="chip ${st.trip !== 'dom' && ml > 100 ? 'big' : ''}" data-act="add" data-cat="${c.id}" data-id="${x.id}" data-ml="${ml}" aria-label="${esc(x.name)} ${ml}ml ${st.trip !== 'dom' && ml > 100 ? '100ml 초과, ' : ''}담기">${st.trip !== 'dom' && ml > 100 ? icon('no') : ''}${ml}ml</button>`;
   const srcs = known ? [...new Map(x.sizes.map((s) => [s.src, s])).values()] : [];
-  return `<li class="item"><span class="rank">${x.rank}</span><div><h3>${ext(itemUrl(x), esc(x.name))}</h3><p class="meta">${c.label} ${x.rank}위 · 측정 주: ${week} 주차</p>
+  return `<li class="item"><span class="rank">${x.rank}</span><div><h3>${ext(itemUrl(x), esc(x.name))}</h3><p class="meta">${api()} ${c.label} ${x.rank}위${moved(x)} · 측정 주: ${week} 주차</p>
 <div class="chips">${(known ? x.sizes.map((s) => s.ml) : CHIPS).map(chip).join('')}</div>
-<p class="meta">${known ? `용량 출처: ${srcs.map((s) => ext(s.url, esc(s.src))).join(', ')}` : '용량을 확인하지 못했어요. 용기 라벨을 보고 골라 주세요.'}${x.solid ? ' 스틱·고체는 액체류로 볼지 검색 요원이 판단해요. 지퍼백에 같이 담는 편이 안전해요.' : ''}${inBag ? ' <b class="in">담았어요</b>' : ''}</p></div></li>`;
+<p class="meta">${known ? `${srcs.every(fromApi) ? api() : own()} ${srcs.map((s) => ext(s.url, esc(s.src))).join(', ')} · ${when(data.sizesCheckedAt)}` : '<b class="unk">용량 확인 필요</b> 용기 라벨을 보고 골라 주세요.'}${x.solid ? ' 스틱·고체는 액체류로 볼지 검색 요원이 판단해요. 지퍼백에 같이 담는 편이 안전해요.' : ''}${inBag ? ' <b class="in">담았어요</b>' : ''}</p></div></li>`;
 }
 export function listView(st, data) {
   const q = (st.q || '').trim().toLowerCase();
@@ -166,49 +250,75 @@ export function listView(st, data) {
   if (!rows.length) return `<div class="empty"><h3>‘${esc(st.q)}’ 검색 결과가 없어요</h3><p>이번 주 순위 안에 없는 제품이에요. 이름과 용량을 직접 적어 담을 수 있어요.</p>${btn('direct', '직접 입력하기')}${btn('reset', '검색 지우기', '', 'text')}</div>`;
   const c = catById(st.cat); const cd = data.categories.find((k) => k.id === st.cat); const hidden = cd.items.length - cd.items.filter((x) => x.type).length;
   const show = rows.slice(0, st.more ? 60 : 5);
-  return `<p class="src">${q ? `검색 결과 ${rows.length}개` : `AI 추천 순위 · ${ext(catUrl(c), `GenRank ${c.label} 전체`)}`}<br>측정 주: ${data.week} 주차</p><ul class="list">${show.map(([x, k]) => card(x, catById(k.id), st, data.week)).join('')}</ul>${rows.length > show.length ? btn('more', `${rows.length - show.length}개 더 보기`, '', 'btn full') : ''}${!q && hidden ? `<p class="hint">브랜드 이름만 있는 ${hidden}개는 용량을 판정할 수 없어 목록에서 뺐어요. 순위 숫자는 원본 그대로예요.</p>` : ''}`;
+  return `<p class="src">${q ? `검색 결과 ${rows.length}개` : `AI 추천 순위 · ${ext(catUrl(c), `GenRank ${c.label} 전체`)}`}<br>측정 주: ${data.week} 주차</p><ul class="list">${show.map(([x, k]) => card(x, catById(k.id), st, data)).join('')}</ul>${rows.length > show.length ? btn('more', `${rows.length - show.length}개 더 보기`, '', 'btn full') : ''}${!q && hidden ? `<p class="hint">브랜드 이름만 있는 ${hidden}개는 용량을 판정할 수 없어 목록에서 뺐어요. 순위 숫자는 원본 그대로예요.</p>` : ''}`;
 }
 export const errorView = (msg) => `<div class="empty err" role="alert"><h3>순위를 불러오지 못했어요</h3><p>${esc(msg)} 담아 둔 제품은 그대로 있어요.</p>${btn('retry', `${icon('retry')}다시 시도`)}</div>`;
 
 // ---- 체크리스트 ----
 export function checklistView(st, week, data) {
-  const j = judgeAll(st.items, st.trip);
-  if (!st.items.length) return '<p class="hint">담은 제품이 여기에 정리돼요.</p>';
+  const its = legItems(st); const j = judgeAll(its, st.trip);
+  if (!its.length) return '<p class="hint">담은 제품이 여기에 정리돼요.</p>';
   const src = (it) => { const x = it.id && data?.categories.find((c) => c.id === it.cat)?.items.find((k) => k.id === it.id); return x ? ext(itemUrl(x), `${x.rank}위`, 'go') : ''; };
   const row = (r, i) => {
-    const it = r.it, key = it.kind === 'battery' ? `b${i}` : `${it.id || it.name}-${it.ml}`;
-    const note = it.kind === 'battery' ? (r.code === 'bat-ask' ? '항공사 승인 필요' : r.code === 'bat-ok' ? '몸에 지니기' : '반입 불가') : it.pour ? `${it.ml}ml에서 ${it.pour}ml 용기에 덜기` : `${it.ml}ml`;
+    const it = r.it, key = it.kind === 'battery' ? `b${i}` : `${it.id || it.name}-${it.ml || it.g}`;
+    const note = it.kind === 'powder' ? `${it.g}g${r.code === 'pow-ask' ? ' · 무기 가루면 못 들고 타요' : ''}` : it.kind === 'battery' ? (r.code === 'bat-ask' ? '항공사 승인 필요' : r.code === 'bat-ok' ? '몸에 지니기' : '반입 불가') : it.pour ? `${it.ml}ml에서 ${it.pour}ml 용기에 덜기` : `${it.ml}ml`;
     return `<li><label><input type="checkbox" data-act="done" data-key="${esc(key)}" ${st.done?.includes(key) ? 'checked' : ''}><span><b>${esc(label(it))}</b><small>${note}</small></span></label>${src(it)}${it.place === 'checked' || it.pour ? btn('undo', '되돌리기', `data-i="${i}" aria-label="${esc(label(it))} 되돌리기"`, 'text') : ''}<button type="button" class="x" data-act="del" data-i="${i}" aria-label="${esc(label(it))} 빼기">${icon('close')}</button></li>`;
   };
   const group = (title, ic, codes) => { const l = j.rows.map((r, i) => [r, i]).filter(([r]) => codes.includes(r.code)); return l.length ? `<h3>${icon(ic)}${title}</h3><ul class="check">${l.map(([r, i]) => row(r, i)).join('')}</ul>` : ''; };
-  return group(st.trip === 'dom' ? '기내 가방' : '1L 지퍼백', 'drop', ['ok']) + group('위탁 수하물', 'case', ['checked']) + group('기내에 직접 휴대', 'battery', ['bat-ok', 'bat-ask']) + group('아직 해결 안 됨', 'stop', ['over', 'bat-no', 'bat-many'])
-    + (st.items.some((x) => x.type === 'perfume' && x.place === 'checked') ? '<p class="hint">향수는 불이 붙는 물질이라 부칠 때 별도 기준이 있을 수 있어요. 항공사에 확인해 주세요.</p>' : '')
+  return group(st.trip === 'dom' ? '기내 가방' : '1L 지퍼백', 'drop', ['ok']) + group('위탁 수하물', 'case', ['checked']) + group('밀봉 면세품 봉투', 'seal', ['steb']) + group('기내에 직접 휴대', 'battery', ['bat-ok', 'bat-ask', 'pow-ok', 'pow-ask']) + group('아직 해결 안 됨', 'stop', ['over', 'bat-no', 'bat-many', 'pow-no'])
+    + (its.some((x) => x.type === 'perfume' && x.place === 'checked') ? '<p class="hint">향수는 불이 붙는 물질이라 부칠 때 별도 기준이 있을 수 있어요. 항공사에 확인해 주세요.</p>' : '')
     + (st.news?.length ? `<div class="news"><h3>저장한 뒤 순위가 새로 측정됐어요</h3><ul>${st.news.map((x) => `<li>${esc(x.name)} <b>${x.to === null ? '순위에서 빠짐' : x.to === x.from ? `${x.to}위 그대로` : `${x.from}위에서 ${x.to}위로`}</b></li>`).join('')}</ul></div>` : '')
-    + `<div class="act">${btn('save', '이 기기에 저장', '', 'btn main')}${btn('copy', '목록 복사')}${btn('share', '링크 공유')}${btn('card', '결과 이미지로 자랑하기')}</div><p class="hint">순위 출처: GenRank.com · 측정 주: ${week} 주차</p>`;
+    + `<div class="act">${btn('save', '이 기기에 저장', '', 'btn main')}${btn('copy', '목록 복사')}${btn('share', '링크 공유')}${btn('card', '이미지 저장')}</div><p class="hint">순위 출처: GenRank.com · 측정 주: ${week} 주차</p>`;
 }
 export function barView(st) {
-  const j = judgeAll(st.items, st.trip); const bad = j.blocked.length;
-  return `<span class="${bad || j.overflow ? 'no' : 'ok'}">${!st.items.length ? '파우치 비어 있음' : bad ? `${bad}개 걸림` : j.overflow ? '지퍼백 초과' : '모두 기준 안'}</span><span>${st.trip === 'dom' ? `${st.items.length}개 담음` : `${j.bag} / 1,000ml`}</span><a href="#result">결과 보기</a>`;
+  const its = legItems(st); const j = judgeAll(its, st.trip); const bad = j.blocked.length;
+  const ask = j.rows.some((r) => /-ask$/.test(r.code)); const state = !its.length ? '비어 있음' : bad ? `${bad}개 걸림` : j.overflow ? '1L 초과' : ask ? '확인 필요' : '모두 통과';
+  return `<span class="${bad || j.overflow ? 'no' : 'ok'}"><small>${st.leg === 'back' ? '오는 편' : '가는 편'}</small><b>${state}</b></span><span><small>지퍼백</small><b>${st.trip === 'dom' ? '제한 없음' : j.overflow ? `${-j.left}ml 넘침` : `${j.left}ml 남음`}</b></span><span><small>부칠 것</small><b>${j.toCheck}개</b></span>${!its.length ? '<a class="go" href="#plan">순위로 짜기</a>' : bad || j.overflow ? btn('plan', '한 번에 정리', '', 'go') : btn('card', '완성본 저장', '', 'go')}`;
 }
+
+// ---- 노선표 ----
+export function passInfo(st) {
+  const t = ROUTES[st.trip]; const home = st.trip === 'dom' ? '국내' : '한국'; const [a, b] = st.leg === 'back' ? [t.code, home] : [home, t.code];
+  return `<p class="codes"><b>${a}</b><svg viewBox="0 0 120 16" aria-hidden="true"><path d="M2 8h112M107 2l7 6-7 6"/></svg><span class="sr">에서</span><b>${b}</b></p><p class="ruleline">${t.rule}${st.leg === 'back' && st.trip !== 'dom' ? ' 오는 편은 현지 공항에서 다시 검사해요.' : ''}</p>`;
+}
+
+// ---- 오는 편: 현지에서 산 것 ----
+export const BUY_CHIPS = [['화장수', 200], ['향수', 100], ['선크림', 50], ['크림', 75], ['위스키', 700], ['사케', 720]];
+export function buyList(st) {
+  const left = st.items.filter((x) => x.kind !== 'battery');
+  return `${st.buys.length ? `<ul class="bought">${st.buys.map((it, i) => `<li><span><b>${esc(label(it))}</b><small>${amount(it)}</small></span>${it.kind === 'liquid' ? `<button type="button" class="where" data-act="where" data-i="${i}" aria-label="${esc(label(it))} 산 곳 바꾸기">${it.air ? `${icon('seal')}공항 면세점` : '시내'}</button>` : ''}<button type="button" class="x" data-act="unbuy" data-i="${i}" aria-label="${esc(label(it))} 빼기">${icon('close')}</button></li>`).join('')}</ul>` : '<p class="hint">산 것을 담으면 가져갔던 파우치와 합쳐서 다시 판정해요.</p>'}
+${left.length ? `<details class="more"><summary>가져갔던 것 중 다 쓴 게 있나요?</summary><div class="chips">${left.map((it) => `<button type="button" class="chip" data-act="gone" data-i="${st.items.indexOf(it)}" aria-pressed="${!!it.gone}">${esc(label(it))}${it.gone ? ' 다 씀' : ''}</button>`).join('')}</div></details>` : ''}`;
+}
+export function roundView() {
+  const [toner, , whisky] = demoBuys();
+  return `<h2>오는 편엔 ${whisky.ml}ml 위스키는 되고, ${toner.ml}ml 토너는 걸려요</h2><p>크기가 아니라 <b>어디서 샀는지</b>가 갈라요. 공항 면세점 액체는 밀봉 봉투라 100ml를 넘어도 되고, 시내에서 산 액체는 가져갔던 파우치와 함께 다시 1L 지퍼백에 들어가야 해요.</p>
+${btn('leg', `${icon('round')}내 파우치로 오는 편 계산하기`, 'data-leg="back"', 'btn main full')}`;
+}
+
+// ---- 카테고리별 검색대 리스크 지수 ----
+export function riskIndexView(data) {
+  const rows = catRisk(data); if (!rows.length) return '';
+  return `<details class="more"><summary>분야별 통과율과 리스크 지수 보기</summary><p>분야마다 이름만 보고 샀을 때 걸리기 쉬운 정도예요.</p><table class="idx"><thead><tr><th scope="col">추천 분야</th><th scope="col">통과율</th><th scope="col">리스크 지수</th></tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${r.label}<small>확인 ${r.known}개 · 미확인 ${r.total - r.known}개</small></th><td>${r.pass}%</td><td><span class="meter"><i style="width:${r.index}%"></i></span><b>${r.index}</b></td></tr>`).join('')}</tbody></table>
+<details class="more"><summary>지수는 이렇게 계산해요</summary><p class="hint">통과율은 용량이 확인된 제품 중 어떤 용량을 사도 100ml 이하인 비율이에요. 리스크 지수는 걸리는 용량이 있는 제품 비율에, AI 답변이 용량을 안 적은 비율을 곱해 100점으로 바꾼 값이에요. 이름만 듣고 샀다가 걸리기 쉬운 분야를 견주려고 우리가 만든 값이고, 실제 적발 확률이나 GenRank 공식 지표는 아니에요.</p><ul class="calc">${rows.map((r) => `<li>${r.label}: 통과율 ${r.known - r.held}/${r.known} = ${r.pass}%, 지수 ${r.held}/${r.known} × ${r.silent}/${r.answers} × 100 = ${r.index}</li>`).join('')}</ul></details><p class="hint">측정 주: ${data.week} 주차 · 분야마다 답변이 6개 안팎이라 작은 차이는 큰 뜻이 없어요. 순위와 답변 출처 ${ext('https://www.genrank.com', 'GenRank.com')}</p></details>`;
+}
+
 export function rulesView(rules) {
   return rules.items.map((r) => `<div><h3>${r.title}</h3><p>${r.body}</p><p class="meta">${ext(r.url, r.source)} · ${r.date}</p></div>`).join('');
 }
 export function pageMeta(st, data) {
-  const c = catById(st.cat).label; const j = judgeAll(st.items, st.trip); const n = st.items.length;
+  const c = catById(st.cat).label; const its = legItems(st); const j = judgeAll(its, st.trip); const n = its.length;
   if (st.demo || !n) return { title: `${c} 기내 반입 되나요? AI 추천템, 공항 보안검색대 통과할까?`, desc: `AI가 추천한 ${c} 순위(${data.week} 주차)에서 여행에 챙길 제품을 고르면 100ml 제한과 1L 지퍼백 용량을 바로 판정해요.` };
-  return { title: `내 파우치 ${n}개, ${j.clear ? '모두 기준 안' : j.blocked.length ? `${j.blocked.length}개 걸림` : '지퍼백 초과'} | 공항 보안검색대 통과할까?`, desc: `${st.items.slice(0, 3).map(label).join(', ')}${n > 3 ? ` 외 ${n - 3}개` : ''}의 기내 반입 판정과 출국 전 패킹 체크리스트예요.` };
+  return { title: `내 파우치 ${n}개, ${j.clear ? '모두 기준 안' : j.blocked.length ? `${j.blocked.length}개 걸림` : '지퍼백 초과'} | 공항 보안검색대 통과할까?`, desc: `${its.slice(0, 3).map(label).join(', ')}${n > 3 ? ` 외 ${n - 3}개` : ''}의 기내 반입 판정과 출국 전 패킹 체크리스트예요.` };
 }
 
-// ---- 공유 이미지: 엑스레이 결과 한 장 ----
+// ---- 공유 이미지: 완성된 지퍼백 한 장 ----
 export function cardSvg(st, data) {
-  const j = judgeAll(st.items, st.trip); const n = st.items.length; const held = j.blocked.length;
-  const rows = j.rows.slice(0, 7); const W = 1080, cell = Math.min(190, 980 / Math.max(rows.length, 1)); const x0 = (W - cell * rows.length) / 2;
-  const css = '.a{fill:#dc7a1c;fill-opacity:.55;stroke:#a65408;stroke-width:1.3}.b{fill:#3c7a58;fill-opacity:.6;stroke:#24553b}.c{stroke:#1d4f91;stroke-width:1.6;fill:none}.held .a{fill:#b0261c;stroke:#7d150e}text{font-family:"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif}';
-  const g = rows.map((r, i) => {
-    const bat = r.it.kind === 'battery'; const b = bat ? { w: 70, h: 38, d: '<rect class="b" width="64" height="38" rx="5"/><rect class="b" x="65" y="12" width="5" height="14"/>' } : bottle(r.it.pour ? 'etc' : r.it.type, container(r.it));
-    const k = Math.min(2.6, 270 / b.h, (cell - 24) / b.w); const [c, t] = BADGE[r.code]; const cx = x0 + cell * (i + 0.5); const col = c === 'held' ? '#b0261c' : c === 'pass' ? '#17653f' : '#1d4f91';
-    return `<g class="${c}" transform="translate(${cx - (b.w * k) / 2} ${690 - b.h * k}) scale(${k})">${b.d}</g><text x="${cx}" y="755" text-anchor="middle" font-size="36" font-weight="800" fill="${col}">${t}</text><text x="${cx}" y="795" text-anchor="middle" font-size="28" fill="#53615c">${bat ? `${r.it.wh}Wh` : `${container(r.it)}ml`}</text>`;
-  }).join('');
-  const a = data.answers; const head = held ? `${n}개 중 ${held}개가 걸렸어요` : j.overflow ? `지퍼백이 ${-j.left}ml 넘쳤어요` : `${n}개 모두 기준 안이에요`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080"><style>${css}</style><rect width="1080" height="1080" fill="#e9eceb"/><text x="60" y="110" font-size="38" fill="#53615c">AI 추천템, 공항 보안검색대 통과할까?</text><text x="60" y="235" font-size="92" font-weight="800" fill="${held || j.overflow ? '#b0261c' : '#17653f'}" letter-spacing="-3">${head}</text><rect x="0" y="350" width="1080" height="340" fill="#fff"/><rect x="0" y="690" width="1080" height="14" fill="#33423d"/><rect x="0" y="704" width="1080" height="116" fill="#dfe5e3"/>${g}<rect y="850" width="1080" height="230" fill="#15211e"/><text x="60" y="925" font-size="38" font-weight="700" fill="#fff">${a?.n ? `AI 화장품 추천 답변 ${a.n}개 중 기내 반입을 말한 건 ${a.carry}개` : '액체 100ml, 1L 지퍼백 기준'}</text><text x="60" y="985" font-size="30" fill="#c3d0cb">한국 출발 ${st.trip === 'dom' ? '국내선' : '국제선'} 기준 · 순위 출처 GenRank.com, ${data.week} 주차</text>${rows.length < n ? `<text x="60" y="1035" font-size="28" fill="#c3d0cb">그림에는 ${rows.length}개만 담았어요</text>` : ''}</svg>`;
+  const its = legItems(st); const j = judgeAll(its, st.trip); const n = its.length; const held = j.blocked.length; const good = !held && !j.overflow;
+  const bagN = j.rows.filter((x) => x.code === 'ok').length, out = j.rows.filter((x) => OUT.includes(x.code)).length, hand = n - bagN - out;
+  const head = good ? '이 조합으로 싸세요' : held ? `${n}개 중 ${held}개가 걸려요` : `지퍼백이 ${-j.left}ml 넘쳐요`;
+  const names = j.rows.filter((x) => x.code === 'ok').slice(0, 5).map((x) => `${label(x.it)} ${amount(x.it)}`); const cutName = (t) => (t.length > 34 ? `${t.slice(0, 33)}…` : t);
+  const p = pack(j.rows.filter((x) => x.code === 'ok').map((x) => ({ r: x })), 26, 218, 288, 168);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><style>text{font-family:Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif}</style><rect width="1080" height="1350" fill="#e9eceb"/><rect width="1080" height="16" fill="#dc7a1c"/><text x="64" y="110" font-size="36" fill="#4c5a55">${ROUTES[st.trip].name}${st.leg === 'back' ? ' 오는 편' : ''} · ${st.days}일 여행</text><text x="60" y="215" font-size="88" font-weight="800" fill="${good ? '#17653f' : '#b0261c'}" letter-spacing="-3">${head}</text>
+<svg x="50" y="250" width="980" height="680" viewBox="0 0 340 236">${film(14, 12, 312, 216, j.overflow)}${p.map(put).join('')}</svg>
+<rect y="950" width="1080" height="400" fill="#15211e"/><text x="64" y="1020" font-size="42" font-weight="800" fill="#fff">${st.trip === 'dom' ? '기내 가방' : '지퍼백'} ${bagN}개${st.trip === 'dom' ? '' : ` ${j.bag}ml`} · 부칠 것 ${out}개${hand ? ` · 따로 들기 ${hand}개` : ''}</text>${names.map((t, i) => `<text x="64" y="${1078 + i * 42}" font-size="30" fill="#dfe5e3">${esc(cutName(t))}</text>`).join('')}${bagN > 5 ? `<text x="1016" y="1246" text-anchor="end" font-size="28" fill="#c3d0cb">외 ${bagN - 5}개</text>` : ''}<text x="64" y="1312" font-size="26" fill="#c3d0cb">AI 추천템, 공항 보안검색대 통과할까? · 순위 GenRank.com, 측정 주 ${data.week} 주차</text></svg>`;
 }

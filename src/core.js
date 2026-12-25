@@ -30,11 +30,20 @@ export function typeOf(name, cat) {
 }
 export const isSolid = (name) => /스틱|고체|솔리드|퍼퓸 밤/.test(name);
 
+// 노선. 액체 100ml·1L 기준은 국제선이 같고, 미국·호주행은 가루 제한이 더 있다.
+export const ROUTES = {
+  intl: { name: '국제선 일반', code: '해외', rule: '액체는 용기당 100ml, 1L 지퍼백 1개. 보조배터리 2개.' },
+  us: { name: '미국행', code: '미국', rule: '액체 기준은 같아요. 가루는 용기당 350ml 이상이면 기내에 못 들고 타요.' },
+  au: { name: '호주행', code: '호주', rule: '액체 기준은 같아요. 소금 같은 무기 가루는 1인당 350ml(350g) 미만만 돼요.' },
+  dom: { name: '국내선', code: '국내', rule: '액체는 용량 제한이 없어요. 보조배터리 2개 제한은 똑같아요.' },
+};
+export const POWDER = 350;
+
 export const mahToWh = (mah, volt = 3.7) => Math.round((mah * volt) / 100) / 10;
 export const container = (it) => it.pour || it.ml;
 
 export function judgeAll(items, trip = 'intl') {
-  let batteries = 0;
+  let batteries = 0, powder = 0;
   const rows = items.map((it) => {
     if (it.kind === 'battery') {
       batteries += 1;
@@ -44,30 +53,38 @@ export function judgeAll(items, trip = 'intl') {
       return { it, code: 'bat-ok' };
     }
     if (it.place === 'checked') return { it, code: 'checked' };
+    if (it.kind === 'powder') {
+      powder += it.g;
+      if (trip === 'us' && it.g >= POWDER) return { it, code: 'pow-no' };
+      return { it, code: trip === 'au' && powder >= POWDER ? 'pow-ask' : 'pow-ok' };
+    }
+    if (it.air) return { it, code: 'steb' }; // 검색대를 지난 뒤 산 밀봉 면세품은 지퍼백에 안 넣는다
     if (trip === 'dom') return { it, code: 'ok' };
     if (container(it) > LIMIT.container) return { it, code: 'over' };
     return { it, code: 'ok' };
   });
   const bag = trip === 'dom' ? 0 : rows.filter((r) => r.code === 'ok').reduce((s, r) => s + container(r.it), 0);
-  const blocked = rows.filter((r) => ['over', 'bat-no', 'bat-many'].includes(r.code));
+  const blocked = rows.filter((r) => ['over', 'bat-no', 'bat-many', 'pow-no'].includes(r.code));
   return {
     rows, bag, blocked,
     left: LIMIT.bag - bag,
     overflow: bag > LIMIT.bag,
-    pass: rows.filter((r) => ['ok', 'bat-ok', 'bat-ask'].includes(r.code)).length,
+    pass: rows.filter((r) => ['ok', 'steb', 'bat-ok', 'bat-ask', 'pow-ok', 'pow-ask'].includes(r.code)).length,
     checked: rows.filter((r) => r.code === 'checked').length,
+    toCheck: rows.filter((r) => ['checked', 'over', 'pow-no'].includes(r.code)).length,
     clear: rows.length > 0 && blocked.length === 0 && bag <= LIMIT.bag,
   };
 }
 
 // 같은 카테고리, 같은 종류에서 용량이 확인된 100ml 이하 제품을 찾는다.
 // 순서: 같은 제품의 작은 용량, 순위가 바로 아래인 제품, 그다음 위 순위 제품
-export function alternatives(it, data, taken = [], limit = 2) {
+export function alternatives(it, data, taken = [], limit = 2, max = LIMIT.container) {
+  if (!it.id) return byType(it, data, taken, limit, max);
   const cat = data.categories.find((c) => c.id === it.cat);
   if (!cat) return [];
   const me = cat.items.find((x) => x.id === it.id);
   if (!me) return [];
-  const fits = (x) => (x.sizes || []).filter((s) => s.ml <= LIMIT.container).sort((a, b) => b.ml - a.ml)[0];
+  const fits = (x) => (x.sizes || []).filter((s) => s.ml <= max).sort((a, b) => b.ml - a.ml)[0];
   const out = [];
   const own = fits(me);
   if (own) out.push({ item: me, size: own, why: '같은 제품의 작은 용량' });
@@ -82,6 +99,34 @@ export function alternatives(it, data, taken = [], limit = 2) {
   return out.slice(0, limit);
 }
 
+// 순위에 없는 제품(직접 입력, 현지 구매)은 종류만 보고 순위 위에서부터 고른다
+function byType(it, data, taken, limit, max) {
+  const out = []; const seen = new Set(taken);
+  for (const c of data.categories) for (const x of c.items) {
+    if (x.type !== it.type || x.solid || seen.has(x.id)) continue;
+    const size = (x.sizes || []).filter((s) => s.ml <= max).sort((a, b) => b.ml - a.ml)[0];
+    if (size) { seen.add(x.id); out.push({ item: x, size, cat: c.id, why: 'AI 추천 순위 제품' }); }
+  }
+  return out.sort((a, b) => a.item.rank - b.item.rank).slice(0, limit);
+}
+export function guessType(name) {
+  if (/향수|퍼퓸|코롱|perfume/i.test(name)) return 'perfume';
+  return typeOf(name, 'skincare') || 'etc';
+}
+
+// ---- 왕복: 가는 편과 오는 편은 같은 파우치를 쓰되 위탁·덜기 선택은 따로 기억한다 ----
+export function legRows(st) {
+  if (st.leg !== 'back') return st.items.map((ref) => ({ ref, list: 'items', it: ref }));
+  const eff = (ref) => ({ ...ref, place: ref.bplace || ref.place, pour: ref.bpour || ref.pour });
+  return [...st.items.filter((x) => !x.gone).map((ref) => ({ ref, list: 'items', it: eff(ref) })), ...st.buys.map((ref) => ({ ref, list: 'buys', it: eff(ref) }))];
+}
+export const legItems = (st) => legRows(st).map((r) => r.it);
+export const demoBuys = () => [
+  { kind: 'liquid', name: '시내에서 산 토너', type: 'toner', ml: 200, place: 'bag' },
+  { kind: 'liquid', name: '시내에서 산 향수', type: 'perfume', ml: 100, place: 'bag' },
+  { kind: 'liquid', name: '공항 면세점 위스키', type: 'etc', ml: 700, place: 'bag', air: true },
+];
+
 // ---- URL ----
 const clean = (s) => String(s).replace(/[~,]/g, ' ').trim().slice(0, 40);
 const num = (v, max) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n <= max ? Math.round(n * 10) / 10 : null; };
@@ -89,7 +134,8 @@ const num = (v, max) => { const n = Number(v); return Number.isFinite(n) && n > 
 export function encodeItems(items) {
   return items.map((it) => {
     if (it.kind === 'battery') return `b~${it.wh}`;
-    const tail = (it.place === 'checked' ? '~c' : '') + (it.pour ? `~p${it.pour}` : '');
+    const tail = (it.place === 'checked' ? '~c' : '') + (it.pour ? `~p${it.pour}` : '') + (it.air ? '~a' : '') + (it.gone ? '~g' : '') + (it.bplace ? (it.bplace === 'checked' ? '~C' : '~B') : '') + (it.bpour ? `~P${it.bpour}` : '');
+    if (it.kind === 'powder') return `w~${clean(it.name)}~${it.g}${tail}`;
     return (it.id ? `${it.id}~${it.ml}` : `x~${clean(it.name)}~${it.ml}`) + tail;
   }).join(',');
 }
@@ -105,13 +151,15 @@ export function decodeItems(str, data, prefer) {
   for (const part of String(str || '').split(',').filter(Boolean).slice(0, 40)) {
     const f = part.split('~');
     if (f[0] === 'b') { const wh = num(f[1], 2000); if (wh) items.push({ kind: 'battery', wh }); else lost++; continue; }
+    if (f[0] === 'w') { const g = num(f[2], 5000), name = clean(f[1] || ''); if (g && name) items.push({ kind: 'powder', name, g, place: f.slice(3).includes('c') ? 'checked' : 'bag', ...(f.includes('g', 3) ? { gone: true } : {}), ...(f.includes('C', 3) ? { bplace: 'checked' } : {}) }); else lost++; continue; }
     const custom = f[0] === 'x';
     const ml = num(f[custom ? 2 : 1], 5000);
     const flags = f.slice(custom ? 3 : 2);
     const pour = num((flags.find((x) => /^p\d/.test(x)) || '').slice(1), LIMIT.container);
-    const base = { kind: 'liquid', ml, place: flags.includes('c') ? 'checked' : 'bag', ...(pour ? { pour } : {}) };
+    const bpour = num((flags.find((x) => /^P\d/.test(x)) || '').slice(1), LIMIT.container);
+    const base = { kind: 'liquid', ml, place: flags.includes('c') ? 'checked' : 'bag', ...(pour ? { pour } : {}), ...(flags.includes('a') ? { air: true } : {}), ...(flags.includes('g') ? { gone: true } : {}), ...(flags.includes('C') ? { bplace: 'checked' } : flags.includes('B') ? { bplace: 'bag' } : {}), ...(bpour ? { bpour } : {}) };
     if (!ml) { lost++; continue; }
-    if (custom) { const name = clean(f[1]); if (name) items.push({ ...base, name, type: 'etc' }); else lost++; continue; }
+    if (custom) { const name = clean(f[1]); if (name) items.push({ ...base, name, type: guessType(name) }); else lost++; continue; }
     const hit = findItem(data, f[0], prefer);
     if (!hit) { lost++; continue; }
     items.push({ ...base, id: hit.item.id, cat: hit.cat.id, name: hit.item.name, type: hit.item.type, solid: hit.item.solid });
@@ -133,16 +181,18 @@ export function preset(data) {
   return out;
 }
 
-export function checklistText(items, trip, week, url) {
+export function checklistText(items, trip, week, url, leg = 'out') {
   const j = judgeAll(items, trip);
-  const line = (r) => `[ ] ${r.it.name || `보조배터리 ${r.it.wh}Wh`}${r.it.ml ? ` ${r.it.pour ? `${r.it.pour}ml 용기에 덜기` : `${r.it.ml}ml`}` : ''}`;
+  const size = (it) => it.kind === 'powder' ? ` ${it.g}g` : it.ml ? ` ${it.pour ? `${it.pour}ml 용기에 덜기` : `${it.ml}ml`}` : '';
+  const line = (r) => `[ ] ${r.it.name || `보조배터리 ${r.it.wh}Wh`}${size(r.it)}`;
   const pick = (...codes) => j.rows.filter((r) => codes.includes(r.code)).map(line);
-  const out = [`출국 전 패킹 체크리스트 (${trip === 'dom' ? '국내선' : '한국 출발 국제선'})`];
+  const out = [`${leg === 'back' ? '귀국' : '출국'} 전 패킹 체크리스트 (${ROUTES[trip].name}${leg === 'back' ? ', 오는 편' : ''})`];
   const add = (t, l) => { if (l.length) out.push('', t, ...l); };
   add(trip === 'dom' ? '기내 가방' : `1L 지퍼백 (${j.bag}/1000ml)`, pick('ok'));
+  add('밀봉 면세품 봉투 (뜯지 않기)', pick('steb'));
   add('위탁 수하물', pick('checked'));
-  add('기내에 직접 휴대', pick('bat-ok', 'bat-ask'));
-  add('아직 해결 안 됨', pick('over', 'bat-no', 'bat-many'));
+  add('기내에 직접 휴대', pick('bat-ok', 'bat-ask', 'pow-ok', 'pow-ask'));
+  add('아직 해결 안 됨', pick('over', 'bat-no', 'bat-many', 'pow-no'));
   out.push('', `제품 순위: GenRank.com, 측정 주 ${week} 주차`, url);
   return out.join('\n');
 }
@@ -251,4 +301,143 @@ export function quickCheck(text, data) {
   hits.sort((a, b) => !!b.item.sizes - !!a.item.sizes || a.item.rank - b.item.rank);
   if (!hits.length && !(ml > 0 && ml <= 5000)) return { kind: 'none', text: t };
   return { kind: 'liquid', ml: ml > 0 && ml <= 5000 ? ml : null, name: words.join(' '), hits: hits.slice(0, 3), more: Math.max(0, hits.length - 3) };
+}
+
+// ---- 카테고리별 검색대 리스크 ----
+// 통과율: 용량이 확인된 제품 중 어떤 용량을 사도 100ml 이하인 비율
+// 리스크 지수(0~100): 걸리는 용량이 있는 제품 비율 × AI 답변이 용량을 안 적은 비율 × 100
+export function catRisk(data) {
+  return CATS.map((c) => {
+    const items = data.categories.find((k) => k.id === c.id).items.filter((x) => x.type && !x.solid);
+    const known = items.filter((x) => x.sizes?.length);
+    const held = known.filter((x) => x.sizes.some((s) => s.ml > LIMIT.container)).length;
+    const top = known.filter((x) => x.rank <= 10);
+    const a = data.answers?.categories.find((k) => k.id === c.key.replace('products-beauty-', '')) || { n: 0, size: 0 };
+    const silent = a.n ? (a.n - a.size) / a.n : 0;
+    return { id: c.id, label: c.label, total: items.length, known: known.length, held, pass: known.length ? Math.round((1 - held / known.length) * 100) : null,
+      top: top.length, topHeld: top.filter((x) => x.sizes.some((s) => s.ml > LIMIT.container)).length, answers: a.n, silent: a.n - a.size, index: known.length ? Math.round((held / known.length) * silent * 100) : null };
+  }).filter((r) => r.known).sort((a, b) => b.index - a.index);
+}
+
+// ---- 브랜드 ----
+export const BRANDS = [
+  ['roundlab', '라운드랩', /라운드랩|round ?lab/i], ['torriden', '토리든', /토리든|torriden/i], ['aestura', '에스트라', /에스트라|aestura/i], ['illiyoon', '일리윤', /일리윤|illiyoon/i],
+  ['laroche-posay', '라로슈포제', /라로슈포제|roche/i], ['dr-g', '닥터지', /닥터지|dr\.?g\b/i], ['cosrx', '코스알엑스', /코스알엑스|cosrx/i], ['innisfree', '이니스프리', /이니스프리|innisfree/i],
+  ['cetaphil', '세타필', /세타필|cetaphil/i], ['anua', '아누아', /아누아|anua/i], ['goodal', '구달', /구달|goodal/i], ['skin1004', '스킨1004', /스킨1004|skin1004/i], ['snature', '에스네이처', /에스네이처/],
+  ['medicube', '메디큐브', /메디큐브|medicube/i], ['iope', '아이오페', /아이오페|iope/i], ['tonymoly', '토니모리', /토니모리/], ['dalba', '달바', /달바/], ['beauty-of-joseon', '조선미녀', /조선미녀|joseon/i],
+  ['sulwhasoo', '설화수', /설화수/], ['physiogel', '피지오겔', /피지오겔/], ['himalaya', '히말라야', /히말라야/], ['numbuzin', '넘버즈인', /넘버즈인/], ['jo-malone', '조말론', /조 ?말론|jo malone/i],
+  ['byredo', '바이레도', /바이레도|byredo/i], ['chanel', '샤넬', /샤넬|chanel/i], ['dior', '디올', /디올|dior|sauvage/i], ['tom-ford', '톰포드', /톰 ?포드|tom ford/i], ['diptyque', '딥티크', /딥[티디]크|diptyque/i],
+  ['maison-margiela', '메종 마르지엘라', /마르지엘라|margiela/i], ['baccarat', '바카라', /baccarat|바카라/i], ['creed', '크리드', /크리드|creed/i],
+].map(([slug, name, re]) => ({ slug, name, re }));
+export const brandUrl = (root, b) => `${root}brand/${b.slug}/`;
+export const brandOf = (name) => BRANDS.find((b) => b.re.test(name)) || null;
+// 순위에 제품이 있고 용량이 하나라도 확인된 브랜드만 페이지를 만든다
+export function brandList(data) {
+  return BRANDS.map((b) => {
+    const seen = new Set(); const products = []; let entity = null;
+    for (const c of data.categories) for (const x of c.items) {
+      if (!b.re.test(x.name) || seen.has(x.id)) continue;
+      seen.add(x.id);
+      if (x.type) products.push({ item: x, cat: c.id }); else entity ||= { item: x, cat: c.id };
+    }
+    products.sort((p, q) => !!q.item.sizes - !!p.item.sizes || p.item.rank - q.item.rank);
+    const known = products.filter((p) => p.item.sizes?.length);
+    return { ...b, products, entity, known: known.length, held: known.filter((p) => p.item.sizes.some((s) => s.ml > LIMIT.container)).length };
+  }).filter((b) => b.known);
+}
+
+// ---- 여행 일수에 맞춘 필요 용량: 하루 사용량(ml) ----
+// 근거가 있는 값(src)과 우리가 정한 어림값을 나눠 두고, 화면에서 직접 바꿀 수 있다
+export const USE = {
+  sun: { ml: 3, how: '얼굴만, 1회 1ml씩 하루 3번', why: '권장 두께 2mg/㎠ × 한국인 얼굴 404~456㎠ = 0.8~0.9g', src: '다음 뉴스 (얼굴 면적: 서울대병원)', url: 'https://v.daum.net/v/20250502073030502' },
+  cream: { ml: 2.5, how: '얼굴과 목, 1회 1.25g씩 하루 2번', why: '핑거팁 유닛 2.5개 × 0.5g', src: 'The Deconstruct (Long·Finlay 1991 인용)', url: 'https://thedeconstruct.in/blogs/skin-information/how-much-moisturizer-should-you-apply' },
+  toner: { ml: 4, how: '1회 2ml씩 하루 2번' },
+  cleanser: { ml: 4, how: '1회 2ml씩 하루 2번' },
+  serum: { ml: 1, how: '1회 0.5ml씩 하루 2번' },
+  perfume: { ml: 0.5, how: '1회 0.1ml씩 하루 5번' },
+};
+export const DAYS = { min: 1, max: 30, start: 4 };
+export const perDay = (type, use = {}) => use[type] ?? USE[type]?.ml ?? null;
+export const needMl = (type, days, use) => { const d = perDay(type, use); return d === null ? null : Math.ceil(d * days); };
+export const POTS = [10, 30, 50, 100]; // 덜어 담는 공병 크기
+export const potFor = (type, days, use) => { const n = needMl(type, days, use); return n === null ? 100 : POTS.find((p) => p >= n) || 100; };
+
+// ---- GenRank 순위가 파우치를 짠다: 종류마다 순위 위에서부터 보고, 처음 통과하는 제품을 담는다 ----
+export const SLOTS = ['cleanser', 'toner', 'serum', 'cream', 'sun', 'perfume'];
+const SLOT_CAT = { cleanser: 'skincare', toner: 'skincare', serum: 'serum', cream: 'cream', sun: 'suncare', perfume: 'perfume' };
+export function composeByRank(data, days, slots = SLOTS, use = {}) {
+  return SLOTS.filter((s) => slots.includes(s)).map((slot) => {
+    const cat = SLOT_CAT[slot]; const need = needMl(slot, days, use); const skipped = [];
+    for (const x of [...data.categories.find((c) => c.id === cat).items].sort((a, b) => a.rank - b.rank)) {
+      if (x.type !== slot || x.solid) continue;
+      const fit = (x.sizes || []).filter((s) => s.ml <= LIMIT.container).sort((a, b) => a.ml - b.ml);
+      if (!fit.length) { skipped.push({ item: x, why: x.sizes?.length ? 'over' : 'unknown' }); continue; }
+      const size = fit.find((s) => s.ml >= need) || fit.at(-1);
+      return { slot, cat, item: x, size, need, skipped, lasts: Math.floor(size.ml / perDay(slot, use)) };
+    }
+    return { slot, cat, item: null, need, skipped };
+  }).sort((a, b) => (a.item?.rank ?? 999) - (b.item?.rank ?? 999));
+}
+
+// ---- 완성본: 걸린 것과 넘친 것을 최소한으로 고친 조합 ----
+// 화장품은 필요한 만큼 작은 용기에 덜고, 덜 수 없는 것은 부친다. 그래도 1L를 넘으면 큰 것부터 덜고 마지막에 부친다.
+export function planPack(items, trip, days, use = {}) {
+  const ops = []; const next = items.map((it) => ({ ...it }));
+  const set = (i, op, ml) => { const old = ops.find((o) => o.i === i); if (old) Object.assign(old, { op, ml }); else ops.push({ i, op, ml }); if (op === 'pour') next[i].pour = ml; else if (op === 'check') { next[i].place = 'checked'; delete next[i].pour; } else next[i].drop = true; };
+  judgeAll(next, trip).rows.forEach((r, i) => {
+    if (r.code === 'bat-no' || r.code === 'bat-many') set(i, 'del');
+    else if (r.code === 'pow-no') set(i, 'check');
+    else if (r.code === 'over') USE[r.it.type] ? set(i, 'pour', potFor(r.it.type, days, use)) : set(i, 'check');
+  });
+  const now = () => judgeAll(next.map((x) => (x.drop ? { ...x, kind: 'liquid', ml: 1, place: 'checked' } : x)), trip);
+  while (now().overflow) { // 덜었을 때 자리가 가장 많이 나는 것부터
+    const c = next.map((it, i) => ({ it, i, gain: it.kind === 'liquid' && !it.drop && !it.air && it.place !== 'checked' && USE[it.type] ? container(it) - potFor(it.type, days, use) : 0 })).sort((a, b) => b.gain - a.gain)[0];
+    if (!c || c.gain <= 0) break;
+    set(c.i, 'pour', potFor(c.it.type, days, use));
+  }
+  const j = now();
+  if (j.overflow) {
+    const idx = j.rows.map((r, i) => [r.code, i]).filter(([c]) => c === 'ok').map(([, i]) => i);
+    const keep = new Set(bestFit(idx.map((i) => container(next[i]))).map((k) => idx[k]));
+    for (const i of idx) if (!keep.has(i)) set(i, 'check');
+  }
+  return { ops: ops.sort((a, b) => a.i - b.i), items: next.filter((x) => !x.drop), kept: next.map((x, i) => (x.drop ? -1 : i)).filter((i) => i >= 0) };
+}
+
+// 예시: 순위 위에서부터 100ml 이하 가장 큰 용량을 욕심껏 담으면 1L를 넘는다
+export function demoFull(data) {
+  const all = data.categories.flatMap((c) => c.items.filter((x) => x.type && !x.solid).map((x) => ({ x, c: c.id, s: (x.sizes || []).filter((v) => v.ml <= LIMIT.container).sort((a, b) => b.ml - a.ml)[0] }))).filter((r) => r.s).sort((a, b) => a.x.rank - b.x.rank || b.s.ml - a.s.ml);
+  const out = []; let sum = 0;
+  for (const r of all) { if (sum > LIMIT.bag) break; if (r.s.ml < 50 || out.some((o) => o.id === r.x.id)) continue; out.push(toItem(r.x, r.c, r.s.ml)); sum += r.s.ml; }
+  return out;
+}
+
+// ---- 상위 추천의 100ml 초과 비율: 용량이 확인된 제품만 세고 미확인은 따로 센다 ----
+export function topOver(data) {
+  return CATS.map((c) => {
+    const items = data.categories.find((k) => k.id === c.id).items.filter((x) => x.type && !x.solid);
+    const count = (l) => { const known = l.filter((x) => x.sizes?.length); return { n: known.length, over: known.filter((x) => x.sizes.some((s) => s.ml > LIMIT.container)).length, unknown: l.length - known.length }; };
+    return { id: c.id, label: c.label, top: count(items.filter((x) => x.rank <= 10)), rest: count(items.filter((x) => x.rank > 10)) };
+  });
+}
+export const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+// 표본이 5개 이상인 분야 중 상위 10위의 초과 비율이 가장 높은 곳
+export const topFinding = (data) => topOver(data).filter((r) => r.top.n >= 5).sort((a, b) => b.top.over / b.top.n - a.top.over / a.top.n)[0] || null;
+
+export const hasPrev = (data) => data.categories.some((c) => c.items.some((x) => x.prev != null));
+
+// ---- 출국 전날 할 일: 담은 것에 따라 달라진다 ----
+export function eveTasks(items, trip, leg = 'out') {
+  const j = judgeAll(items, trip); const by = (...c) => j.rows.filter((r) => c.includes(r.code)); const nm = (r) => r.it.name || `보조배터리 ${r.it.wh}Wh`;
+  const list = (rows) => `${rows.slice(0, 2).map(nm).join(', ')}${rows.length > 2 ? ` 외 ${rows.length - 2}개` : ''}`;
+  const out = [];
+  if (j.blocked.length) out.push(['fix', `아직 걸리는 ${j.blocked.length}개 해결하기: ${list(j.blocked)}`]);
+  const pour = j.rows.filter((r) => r.it.pour && r.code === 'ok'); if (pour.length) out.push(['pour', `작은 용기에 덜고 이름 적기: ${list(pour)}`]);
+  if (trip !== 'dom' && by('ok').length) out.push(['zip', '지퍼백을 실제로 닫아 보기. 안 닫히면 하나 빼기'], ['front', '지퍼백을 가방 맨 위에 넣기. 검색대에서 꺼내야 해요']);
+  if (by('checked').length) out.push(['case', `부칠 가방에 넣기: ${list(by('checked'))}`]);
+  if (by('bat-ok', 'bat-ask').length) out.push(['bat', '보조배터리를 부칠 가방에서 빼서 들고 탈 가방으로 옮기기']);
+  if (by('bat-ask').length) out.push(['ask', '100Wh 넘는 배터리는 항공사 승인 받기']);
+  if (by('steb').length) out.push(['seal', '면세품 봉투와 영수증 그대로 두기. 뜯지 않기']);
+  out.push(['id', leg === 'back' ? '여권과 돌아오는 탑승권 확인하기' : trip === 'dom' ? '신분증과 탑승권 확인하기' : '여권 유효기간과 탑승권 확인하기']);
+  return out.map(([k, text]) => ({ key: `eve-${k}`, text }));
 }
